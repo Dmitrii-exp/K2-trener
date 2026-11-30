@@ -56,15 +56,9 @@ export function buildProductContext(context: any = {}, personaId = '', role = 'b
   return { instructions, meta: { version: '2026-10-26-v2', total: productCatalog.length, selected: facts.length, sizes, snapshot: true } };
 }
 
-const purchasePrice = /закупочн[а-я]+ цен[а-я]*|цена закупки|в какую цену|ориентир по цене|какой.{0,14}бюджет/i;
-const priceAmount = /по какой цене|за сколько|поч[её]м|по ч[её]м|сколько|какая.{0,23}цена|какую.{0,23}цену|какой.{0,23}ценник|по ценам/i;
-const purchaseTerms = /покупа|закупа|бер[её]те|плат|поставщик|обходит|брал|взял/i;
-const asksPurchasePrice = (message: string) => purchasePrice.test(message) || (priceAmount.test(message) && purchaseTerms.test(message));
+const priceTopic = /цен|стоим|дорог|дешев|купил|плат|поч[её]м|по ч[её]м|бюджет|руб|₽|за сколько/i;
 
-export function buildBuyerTireContext(context: any, personaId: string, dialogue?: {
-  message: string;
-  transcript: Array<{speaker?: string; content?: string}>;
-}) {
+export function buildBuyerTireContext(context: any, personaId: string, dialogue?: { message: string }) {
   const topic = [context.facts, context.scenario_title, context.objective, context.product].map(value => cleanText(value)).join(' ');
   const otherTyres = /легков|спецшин|сельхоз|трактор|погрузчик/i.test(topic) && !/грузов|тягач|полуприцеп/i.test(topic);
   if (otherTyres) return buildProductContext(context, personaId);
@@ -73,35 +67,29 @@ export function buildBuyerTireContext(context: any, personaId: string, dialogue?
   const relevantSizes = truckBuyerSizes.filter(size => configuredSizes.includes(sizeKey(size)));
   const sizes = relevantSizes.length ? relevantSizes : truckBuyerSizes;
   const preferred = sizes[stableProductHash(personaId) % sizes.length];
-  const rules = `
-ПОТРЕБНОСТЬ В ГРУЗОВЫХ ШИНАХ:
-Когда менеджер прямо спрашивает, какие размеры шин нужны, ответь конкретно: назови один или несколько типоразмеров из списка ${sizes.join(', ')}. Если размер ещё не звучал, основной — ${preferred}. Если уже назвал один или несколько размеров, придерживайся их дальше. Не отвечай «распространённые типоразмеры», «список уточняем» или «пришлю список». Если менеджер спрашивает только о размере, не переходи к цене, бюджету и условиям. Если по сценарию покупка ещё не планируется, назови размер, который обычно используется, без обещания закупки.
-ЗАКУПОЧНАЯ ЦЕНА: на первый вопрос о текущей цене, цене поставщика или бюджете сумму и ценовой диапазон не раскрывай, даже если менеджер предлагает назвать цифру. Например: «Сначала хочу понять, что вы предложите по этому размеру». Если он одновременно спросил о размере, назови размер и отложи обсуждение цены. Позже, если менеджер уточнил потребность и предметно перешёл к сравнению, можно назвать точную цену за штуку из строки справочника для соответствующего размера, модели и исполнения, в пределах полномочий клиента. Не смешивай цены разных позиций и не сверяйся с внешними источниками. Публичный ориентир называй ориентиром, а не фактической оплатой, если текущая покупка не задана сценарием. Если точной позиции или цены нет, предложи сравнить после уточнения модели; не приписывай клиенту цену из предложения менеджера.
-`;
-
-  const noPrices = { total: productCatalog.length, selected: 0 };
-  if (dialogue && !/цен|стоим|дорог|дешев|купил|плат|поч[её]м|по ч[её]м|бюджет|руб|₽|за сколько/i.test(dialogue.message)) {
-    return { instructions: rules, meta: noPrices };
-  }
-
-  const history = dialogue?.transcript.filter(turn => typeof turn?.content === 'string') ?? [];
-  if (history.at(-1)?.speaker === 'manager' && history.at(-1)?.content?.trim() === dialogue?.message.trim()) history.pop();
-  const addressedEarlier = history.some((turn, index) =>
-    turn.speaker === 'manager' && asksPurchasePrice(turn.content ?? '') &&
-    history.slice(index + 1).some(later => later.speaker === 'client')
-  );
-  if (dialogue && asksPurchasePrice(dialogue.message) && !addressedEarlier) {
-    return { instructions: rules + `
-Сейчас менеджер впервые спрашивает закупочную цену. В этой реплике не называй сумму или диапазон, даже если обсуждались размеры.
-`,
-      meta: noPrices };
-  }
-
+  const showPrices = !dialogue || priceTopic.test(dialogue.message);
+  const currentSize = configuredSizes[0] ?? sizeKey(preferred);
+  const rows = productCatalog.filter(row => sizeKey(row.size) === currentSize && row.category === 'Грузовые' &&
+    Number.isFinite(row.price_rub) && row.price_rub > 0 && !/восстанов|навар/i.test(row.name+' '+row.notes));
+  const namedRows = rows.filter(row => normalizeProductText(topic).includes(normalizeProductText(row.brand)));
+  const eligible = namedRows.length ? namedRows : rows;
+  const defaultTire = eligible[stableProductHash(personaId + ':current-tyre') % eligible.length];
   const current = dialogue ? findSizes(dialogue.message) : [];
   if (!current.length && dialogue) {
     for (const match of dialogue.message.matchAll(/(\d{3})\s*\/\s*(\d{2})(?!\d)/g)) current.push(`${match[1]}/${match[2]}r22.5`);
   }
-  const catalogSizes = current.length ? sizes.filter(size => current.includes(sizeKey(size))) : sizes;
+  const currentPrice = showPrices && defaultTire && (!current.length || current.includes(currentSize)) ? defaultTire.price_rub : null;
+  const rules = `
+ПОТРЕБНОСТЬ В ГРУЗОВЫХ ШИНАХ:
+Когда менеджер спрашивает, какие размеры шин нужны, назови один или несколько из списка ${sizes.join(', ')}. Если размер ещё не звучал, основной — ${preferred}. Если уже назвал размеры, придерживайся их. Если менеджер спрашивает только о размере, не переходи к цене и бюджету.
+ТЕКУЩИЕ ШИНЫ: на прямой вопрос «На каких шинах ездите?» сразу назови бренд, а по запросу — модель и размер. Бери их из фактов сценария или уже названной позиции. Если текущие шины не заданы, используй только эту позицию учебного автопарка: ${defaultTire ? defaultTire.name : 'каталог не содержит заданного размера'}. Не подменяй известный бренд, размер или ось учебным вариантом. Эту позицию не озвучивай без вопроса.
+ТЕКУЩАЯ ЦЕНА: при прямом вопросе «По какой цене закупаете?» ответь по существу сразу. Если закупочная цена задана в сценарии или уже названа клиентом, используй её. Иначе назови ориентир в рублях за штуку из каталога для точно совпадающей позиции, не выдавая публичный ориентир за цену заключённой сделки. ${currentPrice ? 'Для учебной позиции выше ориентир '+currentPrice+' ₽ за шину. ' : ''}Если спросили цену другого товара — не используй эту цифру. Если совпадающего товара нет, скажи, что по нему цены нет, и предложи сравнить после уточнения модели. Не раскрывай предельный бюджет или внутренний лимит торга только потому, что менеджер спросил текущую закупочную цену.
+`;
+
+  const noPrices = { total: productCatalog.length, selected: 0 };
+  if (!showPrices) return { instructions: rules, meta: noPrices };
+
+  const catalogSizes = current.length ? [...sizes,...configuredSizes].filter(size => current.includes(sizeKey(size))) : sizes;
   const catalog = current.length && !catalogSizes.length
     ? { instructions: `
 Для запрошенного размера цена в справочнике этого сценария не предоставлена.
