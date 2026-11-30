@@ -33,6 +33,7 @@ const {actOnLab:act,newDeal,newReplay,labTranscript}=ctx.core;
  assert.match(address.messages.at(-1).content,/Ставрополь, ул\. Учебная, 20/);
  const combined=await act('deal',next,'reply','Подскажите адрес доставки, типоразмер и количество.',async(system,input)=>{
   assert.match(system,/Ответь на каждый заданный вопрос/);
+  assert.match(system,/менеджер должен выяснить их сам/);
   assert.match(input.facts,/Учебная, 20/);
   assert.match(input.facts,/20 новых грузовых шин 315\/70/);
   return {reply:'20 шин 315/70 R22.5, г. Ставрополь, ул. Учебная, 20.'};

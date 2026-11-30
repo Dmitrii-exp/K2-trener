@@ -45,6 +45,11 @@ async function call(extra={}){
  assert.match(quotePrompt,/одно правдоподобное учебное значение/);
  assert.match(quotePrompt,/На прямой вопрос о текущей стоимости дай известную цену/);
  assert.match(quotePrompt,/Точный пробег не замеряли/);
+ const warrantyPrompt=(await call({message:'Могу предложить грузовые шины 315/70 R22.5.',transcript:[]}))[0].content;
+ assert.match(warrantyPrompt,/можешь один раз естественно спросить «Гарантия на шины есть\?»/);
+ assert.match(warrantyPrompt,/без объяснения, почему она важна/);
+ assert.match(warrantyPrompt,/Если гарантия уже озвучена, не задавай этот вопрос повторно/);
+ assert.match(warrantyPrompt,/Если менеджер спросил, что важно при выборе/);
  const sizeQuestion='Какие типоразмеры вас интересуют?';
  const sizing=(await call({message:sizeQuestion,transcript:[]}))[0].content;
  for(const size of ['315/70 R22.5','385/65 R22.5','315/80 R22.5']) assert.ok(sizing.includes(size),size);

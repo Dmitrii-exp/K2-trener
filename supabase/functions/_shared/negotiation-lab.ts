@@ -1,4 +1,4 @@
-import { clientMileageFacts, clientOutcomeRules, clientQuoteInputRules } from "./client-outcomes.ts";
+import { clientDiscoveryRules, clientMileageFacts, clientOutcomeRules, clientQuoteInputRules } from "./client-outcomes.ts";
 export const labText=(v:any,n=2000)=>typeof v==='string'?v.trim().slice(0,n):'';
 const strings=(v:any)=>Array.isArray(v)?v.map(x=>labText(x,700)).filter(Boolean).slice(0,3):[];
 // Observable behaviours, not a requirement to repeat a particular script.
@@ -58,7 +58,7 @@ export async function actOnLab(kind:string,data:any,action:string,message:string
    if(!message||message.length>2000)throw Error('Введите реплику до 2000 символов.');
    if(turns>=3)throw Error('Достигнут предел реплик. Получите результат.');
    c.messages.push({role:'user',content:message});
-   const p=jsonData(await ask(rules+(d.role==='manager'?(clientQuoteInputRules+clientMileageFacts):'')+' Играй только собеседника в новой учебной ситуации, без подсказок и оценки. Реагируй на смысл ответа. Не придумывай подтверждённые условия. Формат {"reply":"..."}.',{role,brief:c.brief,dialogue:c.messages}));
+   const p=jsonData(await ask(rules+(d.role==='manager'?(clientQuoteInputRules+clientDiscoveryRules+clientMileageFacts):'')+' Играй только собеседника в новой учебной ситуации, без подсказок и оценки. Реагируй на смысл ответа. Не придумывай подтверждённые условия. Формат {"reply":"..."}.',{role,brief:c.brief,dialogue:c.messages}));
    c.messages.push({role:'assistant',content:visibleReply(p.reply)});return d;
   }
   if(!turns)throw Error('Сначала ответьте собеседнику хотя бы один раз.');
@@ -87,7 +87,7 @@ export async function actOnLab(kind:string,data:any,action:string,message:string
    return d;
   }
   const context=kind==='replay'?{before:d.prefix,original_response:d.moment.quote,focus:d.moment.skill,replayed:d.messages}:{facts:trainingFacts+deliveryFacts,role:d.role,stage:labStages[d.role][d.stage],agreements:d.agreements,current:[...current,{role:'user',content:message}]};
-  const p=jsonData(await ask(rules+(d.role==='manager'?(kind==='replay'?clientOutcomeRules:clientQuoteInputRules+clientMileageFacts):'')+' Сейчас играй ТОЛЬКО собеседника сотрудника, не тренера. Не подсказывай и не оценивай. '+(kind==='replay'?'Продолжи исходный разговор с момента замены реплики сотрудника. Старую заменённую реплику считай несказанной, будущие исходные ответы тебе неизвестны. Не сообщай, что это повтор.':('Сотрудник — '+role+'. Этап: '+labStages[d.role][d.stage][0]+'. '+(discoveryCheck?' Цель — выявление потребности. Не зацикливайся на цене доставки и не требуй на этом этапе точный итог заказа. ':'')+(d.role==='manager'&&d.stage===0?'Ты техник: отвечаешь за качество, не уполномочен торговаться о цене. Если сотрудник заинтересовал качеством и вежливо просит контакт, продиктуй только учебный номер закупщика 88005353555. Не отдавай контакт без заинтересованности.':d.role==='buyer'?'Ты оптовый продавец шин. Уступай только в разрешённых пределах, за встречное условие.':'Ты закупщик автопарка. Учитывай ранее подтверждённые условия и реагируй на качество аргументов.')))+' Формат {"reply":"реплика собеседника"}.',context));
+  const p=jsonData(await ask(rules+(d.role==='manager'?(kind==='replay'?clientOutcomeRules:clientQuoteInputRules+clientDiscoveryRules+clientMileageFacts):'')+' Сейчас играй ТОЛЬКО собеседника сотрудника, не тренера. Не подсказывай и не оценивай. '+(kind==='replay'?'Продолжи исходный разговор с момента замены реплики сотрудника. Старую заменённую реплику считай несказанной, будущие исходные ответы тебе неизвестны. Не сообщай, что это повтор.':('Сотрудник — '+role+'. Этап: '+labStages[d.role][d.stage][0]+'. '+(discoveryCheck?' Цель — выявление потребности. Не зацикливайся на цене доставки и не требуй на этом этапе точный итог заказа. ':'')+(d.role==='manager'&&d.stage===0?'Ты техник: отвечаешь за качество, не уполномочен торговаться о цене. Если сотрудник заинтересовал качеством и вежливо просит контакт, продиктуй только учебный номер закупщика 88005353555. Не отдавай контакт без заинтересованности.':d.role==='buyer'?'Ты оптовый продавец шин. Уступай только в разрешённых пределах, за встречное условие.':'Ты закупщик автопарка. Учитывай ранее подтверждённые условия и реагируй на качество аргументов.')))+' Формат {"reply":"реплика собеседника"}.',context));
   d.messages.push({role:'assistant',content:visibleReply(p.reply),...(kind==='deal'?{stage:d.stage}:{})});d.lastFeedback=null;return d;
  }
  if(!turns)throw Error('Сначала ответьте собеседнику хотя бы один раз.');
