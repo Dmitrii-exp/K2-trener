@@ -41,6 +41,13 @@ async function call(extra={}){
  for(const extra of [{client_settings:{mode:'manager_chat'}},{mode:'manager_chat'},{scenario:{id:19,title:'Переговоры закупщика'}}]){
   const other=await call(extra);assert.ok(!other[0].content.includes('ПРАВИЛА ИСХОДА РАЗГОВОРА'),'Mentor and supplier roles keep their existing workflow');
  }
+ mockScenario=36;
+ const lockedCall=await handler(new Request('https://function.test',{method:'POST',headers:{Authorization:'Bearer test-user','Content-Type':'application/json'},body:JSON.stringify({session_id:session,scenario:{id:36,title:'Закупщик скрывает цену',client_role:'Закупщик'},message:'Какие сейчас у вас шины на основной позиции и сколько стоит одна шина?'})}));
+ const lockedResponse=await lockedCall.json();
+ assert.match(lockedResponse.reply,/Для чего/);
+ assert.ok(!lockedResponse.reply.includes('31500'));
+ const unlocked=await call({scenario:{id:36,title:'Закупщик скрывает цену',client_role:'Закупщик'},message:'Хочу сравнить одинаковые условия, какая цена?'});
+ assert.ok(unlocked[0].content.includes('31500'));
  const quoteQuestion='Какой объём, на какую ось и к какому сроку вам нужны шины?';
  const quotePrompt=(await call({message:quoteQuestion,transcript:[]}))[0].content;
  assert.match(quotePrompt,/Ответь на каждый заданный вопрос/);

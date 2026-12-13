@@ -69,8 +69,8 @@ export function buildBuyerTireContext(context: any, personaId: string, dialogue?
     if(!tire||gate)return {meta,instructions:'Нет подтверждённой позиции. Не выдумывай цену и не подменяй товар.'};
     const requested=(dialogue?.message||'').match(/\d{3}\s*\/\s*\d{2}/)?.[0].replace(/\s/g,'');
     const same=!requested||sizeKey(tire.size).startsWith(requested);
-    const entry={name:tire.name,axle:tire.axle,...(!technical&&same?{price_rub:tire.price_rub,date:tire.retrieved_on}:{})};
-    return {meta,instructions:`По запросу сразу назови бренд и размер. Используй только эту позицию учебного автопарка: ${tire.name}. На вопрос о цене ответь по существу сразу. Только при совпадении модели и размера используй price_rub как открытый ориентир за одну шину. Не подтверждай НДС, наличие и реальную закупку. В остальных случаях цена неизвестна. Не сообщай её без запроса.
+    const entry={name:tire.name,axle:tire.axle,...(!context.locked&&!technical&&same?{price_rub:tire.price_rub,date:tire.retrieved_on}:{})};
+    return {meta,instructions:`По запросу сразу назови бренд и размер. Используй только эту позицию учебного автопарка: ${tire.name}. ${context.card.sid===36?'Сначала выясни, для чего менеджеру цена. До обоснования не сообщай цифры.':'На вопрос о цене ответь по существу сразу.'} Только при совпадении модели и размера используй price_rub как открытый ориентир за одну шину. Не подтверждай НДС, наличие и реальную закупку. В остальных случаях цена неизвестна. Не сообщай её без запроса.
 СПРАВОЧНИК:
 ${JSON.stringify([entry])}
 КОНЕЦ СПРАВОЧНИКА.`};

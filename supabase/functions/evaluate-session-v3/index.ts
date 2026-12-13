@@ -41,6 +41,12 @@ Deno.serve(withAiAccess("evaluate-session-v3", async req=>{
     const sidNum=Number(s.scenario_id);
     const card=practiceCard(s.practice_turn??0,sidNum,scenario?.client_role,s.practice_facts||'');
     const details=s.practice_turn==null?null:card.fields;
+    const shortTalk=managerTurns.length===1&&tr.length<=2&&managerTurns.every((m:any)=>/^(?:алло|здравствуйте|привет|добрый день|доброе утро|добрый вечер|слушаю|да|слышно|проверка связи|раз два|тест)[!.,? ]*$/i.test(c(m.content||m.text)));
+    if(shortTalk){
+      const {error}=await createClient(url,service).from('saletrening_sessions').update({status:'insufficient_data',ai_evaluation:{quality:'insufficient'},ai_summary:'Одного приветствия недостаточно для оценки.',completed_at:new Date().toISOString()}).eq('id',sid).eq('employee_id',user.id).is('total_score',null);
+      if(error)throw error;
+      return json({ok:true,scored:false,reason:'insufficient'});
+    }
     const prompt=`Ты профессиональный тренер по продажам. Твоя задача — НЕ просто поставить оценки, а внимательно разобрать КАЖДУЮ реплику менеджера и клиента и на основании фактического диалога составить персональный разбор менеджера.
 
 ${free?"Это СВОБОДНАЯ тренировка: оцени разговор целиком.":"Это ОБЫЧНАЯ целевая тренировка: учитывай цель сценария и выбранные возражения, но анализируй весь фактический диалог."}

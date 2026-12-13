@@ -26,7 +26,7 @@ export function gradePractice(p:any,buyer:boolean,sid:number,tr:any[]){
  const target=['proposal','followup','test','order','target'].includes(stage)||stage==='handoff'&&[4,9,16,34,35,44].includes(sid);
  const tidy=(s:any)=>String(s||'').toLowerCase().replace(/[^а-яёa-z0-9]/gi,'');
  const quote=tidy(p.evidence);
- if(target&&(!quote||!tr.some(x=>['client','customer','assistant'].includes(x.speaker||x.role)&&tidy(x.content||x.text).includes(quote))))return null;
+ if(target&&(quote.length<2||!tr.some(x=>['client','customer','assistant'].includes(x.speaker||x.role)&&tidy(x.content||x.text).includes(quote))))return null;
  const criteria=salesScale.map(([k,label,max])=>[label,p.points[k],max]);
  return {score:salesScale.reduce((sum,[k])=>sum+p.points[k],0),criteria,success:target,stage};
 }

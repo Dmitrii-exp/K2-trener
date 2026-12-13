@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {practiceCard,practiceMemory,practiceRules,protectedReply} from '../supabase/functions/_shared/practice.ts';
+import {priceLocked,practiceCard,practiceMemory,practiceRules,protectedReply} from '../supabase/functions/_shared/practice.ts';
 import {gradePractice} from '../supabase/functions/_shared/assessment.ts';
 import {buildBuyerTireContext} from '../supabase/functions/_shared/product-catalog.ts';
 import {buildColdCallBehavior} from '../supabase/functions/_shared/cold-call-behavior.ts';
@@ -45,3 +45,10 @@ assert.equal(grade({success:true},true).score,82);
 assert.equal(gradePractice({...p,stage:'handoff'},false,4,tr).success,true);
 assert.equal(gradePractice({},false,4,tr),null);
 console.log('PASS 45 scenarios × 12 cards, voice, prices, memory, evidence, weighted scoring, refusal and unscored calls');
+
+const hidden=practiceCard(1,36,'Закупщик');
+assert.ok(priceLocked(hidden,[],'Сколько стоит одна шина?'));
+assert.ok(!priceLocked(hidden,[],'Сколько стоит? Хочу сравнить одинаковые условия.'));
+assert.ok(!priceLocked(hidden,[{speaker:'manager',content:'Для расчёта КП'}],'Какая цена?'));
+assert.equal(priceLocked(practiceCard(1,13,'Закупщик'),[],'Какая цена?'),false);
+assert.equal(new Set(Array.from({length:12},(_,n)=>practiceCard(n,34,'Секретарь').fields.priority)).size,12);
