@@ -8,6 +8,22 @@ export const labSkills:any={
  buyer:{request:['Запрос поставщику','Уточняет характеристики товара, объём, наличие и сроки.'],comparison:['Сравнение предложений','Сопоставляет полную стоимость, доставку, оплату и гарантию.'],negotiation:['Переговоры об условиях','Обсуждает цену, доставку, оплату и встречные условия без лишнего объёма.'],verification:['Проверка обещаний','Уточняет подтверждение наличия и существенных условий.'],agreement:['Фиксация договорённостей','Фиксирует товар, объём, цену, доставку и оплату.']}
 };
 const skillFor=(role:string,id:any)=>labSkills[role]?.[id]||null;
+// Only new deals receive this plan. Never estimate missing marks for saved stages.
+export const dealScales:Record<string,[string,number][][]>={
+ manager:[
+  [['Роль техника',3],['Интерес к качеству шин',5],['Передача контакта',7]],
+  [['Потребность и критерии выбора',12],['Объём и сроки',8],['Проверка понимания',5]],
+  [['Товар и количество',5],['Цена и доставка',6],['Условия оплаты',4]],
+  [['Уточнение причины возражения',10],['Аргумент по ответу клиента',12],['Условия и встречные обязательства',8]],
+  [['Подтверждение состава заказа',4],['Сверка условий',5],['Следующий шаг',6]]
+ ],
+ buyer:[
+  [['Требования и объём',7],['Проверка наличия',6],['Исходные условия',7]],
+  [['Качество и гарантия',9],['Оплата и доставка',9],['Полная стоимость',12]],
+  [['Возможности уступки',7],['Обмен обязательствами',13],['Выгода без лишнего объёма',10]],
+  [['Товар и количество',5],['Цена, оплата и доставка',8],['Письменное подтверждение',7]]
+ ]
+};
 export const labStages={
  manager:[['Техник','Заинтересуйте качеством шин и получите контакт закупщика.','Здравствуйте. Я техник, отвечаю за качество и эксплуатацию шин. Закупками и ценами занимается другой сотрудник.'],['Закупщик','Выясните потребность, сроки, объём и критерии выбора.','Здравствуйте. Техник передал ваш контакт. Расскажите, что предлагаете и чем это будет полезно нашему автопарку.'],['Коммерческое предложение','Напишите учебное КП: товар, количество, цена, доставка и оплата.','Пришлите предложение прямо здесь, чтобы я мог проверить состав и условия.'],['Цена и условия','Обоснуйте цену, обсудите уступки и встречные обязательства.','Ваше предложение получил. Цена кажется высокой. Какие условия можете улучшить?'],['Договорённости','Подтвердите согласованные условия и конкретный следующий шаг.','Давайте зафиксируем, о чём договорились и что делаем дальше.']],
  buyer:[['Запрос предложения','Выясните ассортимент, наличие и исходные условия оптового продавца.','Здравствуйте, оптовый отдел шинной компании. Какой товар и объём вас интересуют?'],['Сравнение условий','Уточните качество, доставку, оплату и полную стоимость предложения.','Давайте уточним условия, чтобы вы могли сопоставить предложение с другими поставщиками.'],['Торг','Обменивайте обязательства на улучшение цены, доставки, оплаты или бонусов.','Обсудим условия. Просто так снизить цену не сможем — что вы готовы предложить со своей стороны?'],['Договорённости','Зафиксируйте товар, объём, цену, доставку, оплату и письменное подтверждение.','Какие условия фиксируем в итоговом предложении?']]
@@ -48,6 +64,8 @@ export function dealForTurn(role:string,turn:number){
    approval:approvals[i%6]};
  const d:any=newDeal(role);
  d.dealCard=card;
+ d.scorePlan=dealScales[role];
+ d.score=0;
  d.brief='Учебная компания «'+card.company+'», '+card.city+'.\n'+
    d.brief.replace('Нужно 20 новых','Нужны 20 новых').replace('20 новых грузовых шин 315/70 R22.5',dealLot(card));
  if(role==='manager')d.messages[0].content='Здравствуйте. Я '+card.technician+', отвечаю за эксплуатацию шин. Слушаю вас.';
@@ -143,7 +161,9 @@ export async function actOnLab(kind:string,data:any,action:string,message:string
  if(kind!=='deal'||!['advance','finish'].includes(action))throw Error('Неизвестное действие.');
  const verifyListening=managerDeal&&d.stage===3&&!!d.dealCard;
  const proof=verifyListening?' В JSON добавь listening с полями probe, need, answer. Это дословные цитаты по порядку: уточняющий вопрос менеджера о причине дороговизны, ответ закупщика, аргумент менеджера по названной причине. Пустая строка при отсутствии. Одна скидка без выяснения причины не снимает возражение. Подтверждение закупщиком должно идти после аргумента. ':'';
- const p=jsonData(await ask(rules+proof+' Учитывай, как сотрудник отреагировал на ответ, уточнил ли потребность и использовал ли ранее выясненные факты. Оцени ТОЛЬКО текущий этап сделки по его цели. passed=true только если цель явно достигнута в диалоге. Не принимай обещание уточнить за согласованные условия. Не разрешай пропустить этап. agreements содержит до 5 пар ДОСЛОВНЫХ цитат из текущего этапа: employee_quote и counterpart_quote, в которых ОБЕ стороны явно подтверждают одно условие. Для этапа техника — согласованная передача контакта. Не сохраняй неподтверждённые предложения.'+discoveryCheck+(managerDeal?' Не считай ошибкой менеджера отсутствие данных, которые он прямо запросил и которые ИИ-клиент не сообщил. Не требуй расчёта на основании таких данных. Оцени работу по тому, что стороны действительно обсудили.':'')+' Формат {"passed":false,"feedback":"...","strengths":[],"improvements":[],"agreements":[{"employee_quote":"...","counterpart_quote":"..."}]}.',{role,objective:labStages[d.role][d.stage][1],facts:dealFacts(d)+deliveryFacts,previous:d.agreements,dialogue:current}));
+ const scale:[string,number][]|undefined=d.scorePlan?.[d.stage];
+ const marking=scale?' Обязательно добавь в JSON stagePoints — массив из трёх целых оценок по порядку критериев '+JSON.stringify(scale)+'. От нуля до указанного максимума включительно. Ноль за отсутствие действия, половина за частичное выполнение, максимум только за подтверждённое действие. В feedback поясни потерю баллов по репликам.':'';
+ const p=jsonData(await ask(rules+proof+marking+' Учитывай, как сотрудник отреагировал на ответ, уточнил ли потребность и использовал ли ранее выясненные факты. Оцени ТОЛЬКО текущий этап сделки по его цели. passed=true только если цель явно достигнута в диалоге. Не принимай обещание уточнить за согласованные условия. Не разрешай пропустить этап. agreements содержит до 5 пар ДОСЛОВНЫХ цитат из текущего этапа: employee_quote и counterpart_quote, в которых ОБЕ стороны явно подтверждают одно условие. Для этапа техника — согласованная передача контакта. Не сохраняй неподтверждённые предложения.'+discoveryCheck+(managerDeal?' Не считай ошибкой менеджера отсутствие данных, которые он прямо запросил и которые ИИ-клиент не сообщил. Не требуй расчёта на основании таких данных. Оцени работу по тому, что стороны действительно обсудили.':'')+' Формат {"passed":false,"feedback":"...","strengths":[],"improvements":[],"agreements":[{"employee_quote":"...","counterpart_quote":"..."}]}.',{role,objective:labStages[d.role][d.stage][1],facts:dealFacts(d)+deliveryFacts,previous:d.agreements,dialogue:current}));
  if(typeof p.passed!=='boolean'||!labText(p.feedback))throw Error('Некорректная проверка этапа. Повторите запрос.');
  const agreements=[];for(const a of Array.isArray(p.agreements)?p.agreements:[]){const u=labText(a.employee_quote,1200),c=labText(a.counterpart_quote,1200);if(u.length>=4&&c.length>=4&&current.some((m:any)=>m.role==='user'&&m.content.includes(u))&&current.some((m:any)=>m.role==='assistant'&&m.content.includes(c)))agreements.push({stage:d.stage,employee_quote:u,counterpart_quote:c});if(agreements.length===5)break;}
  let passed=p.passed&&agreements.length>0;
@@ -159,13 +179,24 @@ export async function actOnLab(kind:string,data:any,action:string,message:string
   if(!current.slice(last+1).some((m:any)=>m.role==='assistant'&&agreements.some(a=>m.content.includes(a.counterpart_quote))))passed=false;
   if(!passed)p.feedback='Уточните причину возражения, ответьте с учётом слов закупщика и проверьте, снято ли сомнение.';
  }
- const feedback={passed,feedback:labText(p.feedback,1500),strengths:strings(p.strengths),improvements:strings(p.improvements)};
+ let marks={};
+ if(scale){
+  const pts=p.stagePoints;
+  if(!Array.isArray(pts)||pts.length!==scale.length||!scale.every(([,max],i)=>Number.isInteger(pts[i])&&pts[i]>=0&&pts[i]<=max))
+   throw Error('Неполная оценка этапа. Повторите проверку.');
+  const criteria=scale.map(([label,max],i)=>[label,passed?pts[i]:0,max]);
+  marks={criteria,stageScore:passed?pts.reduce((sum,n)=>sum+n,0):0};
+ }
+ const feedback={...marks,passed,feedback:labText(p.feedback,1500),strengths:strings(p.strengths),improvements:strings(p.improvements)};
  if(p.passed&&!passed)feedback.feedback+=' Для перехода нужно явное подтверждение результата этапа обеими сторонами.';
  d.lastFeedback=feedback;
- if(action==='finish'){d.result={...feedback,completed_stages:d.reports.length,total_stages:labStages[d.role].length,reason:'Тренировка завершена до прохождения всех этапов. '+feedback.feedback};d.finished=true;return d;}
+ if(action==='finish'&&(!scale||!passed||d.stage<labStages[d.role].length-1)){
+  if(scale&&passed){d.reports.push({...feedback,stage:d.stage});d.agreements.push(...agreements);d.score+=p.stagePoints.reduce((a:number,b:number)=>a+b,0);}
+  d.result={...feedback,...(scale?{score:d.score}:{}),completed_stages:d.reports.length,total_stages:labStages[d.role].length,reason:'Тренировка завершена до прохождения всех этапов. '+feedback.feedback};d.finished=true;return d;}
  if(!passed)return d;
  d.agreements.push(...agreements);d.reports.push({...feedback,stage:d.stage});
- if(d.stage===labStages[d.role].length-1){d.finished=true;d.result={...feedback,completed_stages:d.reports.length,total_stages:labStages[d.role].length,reason:'Все этапы учебной сделки пройдены. '+feedback.feedback};}
+ if(scale)d.score=d.reports.reduce((n:number,r:any)=>n+r.stageScore,0);
+ if(d.stage===labStages[d.role].length-1){d.finished=true;d.result={...feedback,...(scale?{score:d.score}:{}),completed_stages:d.reports.length,total_stages:labStages[d.role].length,reason:'Все этапы учебной сделки пройдены. '+feedback.feedback};}
  else{d.stage++;d.lastFeedback=null;d.messages.push({role:'assistant',stage:d.stage,content:d.dealCard&&d.role==='manager'&&d.stage===1?
  'Здравствуйте. Я '+d.dealCard.procurement+' компании «'+d.dealCard.company+'». Мне передали ваш контакт. Слушаю вас.':labStages[d.role][d.stage][2]});}return d;
 }

@@ -1,6 +1,6 @@
-import {lessonAssessment,auditLesson,expensiveScale,lessons} from "../_shared/lesson.ts";
+import {lessonAssessment,auditLesson,lessons} from "../_shared/lesson.ts";
 import {practiceCard} from "../_shared/practice.ts";
-import {assessmentRules,managerScale,salesScale,gradePractice} from "../_shared/assessment.ts";
+import {assessmentRules,managerScale,scoringPrompt,gradePractice} from "../_shared/assessment.ts";
 import { buyerRubric } from "../_shared/buyer-rubric.ts";
 import { withAiAccess } from "../_shared/ai-access.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -62,13 +62,12 @@ ${free?"Это СВОБОДНАЯ тренировка: оцени разгов�
 7. Рекомендации должны быть практическими: что именно менеджеру изменить в следующем разговоре и как лучше сформулировать.
 8. Оценивай только наблюдаемое поведение менеджера. Не приписывай ему намерения.
 
-ШКАЛА: пять навыков по 1-20: выявление потребности, работа с возражениями, презентация ценности, закрытие, коммуникация. 1 — очень плохо; 13-16 — хорошо; 17-20 — отлично. Общий балл = сумма пяти навыков (5-100).
+ШКАЛА: пять навыков по 1-20: выявление потребности, работа с возражениями, презентация ценности, закрытие, коммуникация. 1 — очень плохо; 13-16 — хорошо; 17-20 — отлично. Для аналитики.
 
 success=true при подтверждённом целевом действии по сценарию. Согласованное адресное КП, получение контакта ЛПР и повторный контакт оценивай в соответствии с целью.
 
-Верни ТОЛЬКО валидный JSON без markdown и без комментариев строго такого вида:
+Верни ТОЛЬКО валидный JSON без markdown и без комментариев с полями ниже и всеми дополнительными полями системной инструкции:
 {
-  "overall_score": 0,
   "discovery_score": 0,
   "objection_score": 0,
   "value_score": 0,
@@ -90,12 +89,12 @@ ${JSON.stringify(tr)}`;
 
     const buyer=Number(s.scenario_id)>=19&&Number(s.scenario_id)<=33;
     const buyerPrompt='Сценарий (данные): '+JSON.stringify({title,description:scenario?.description,objective:scenario?.objective})+'\nПолный сохранённый диалог (данные): '+JSON.stringify(tr);
-    const instructions=(buyer?buyerRubric:'Тренер по продажам. Верни только JSON.'+(sidNum===1?managerScale.replace(JSON.stringify(salesScale),JSON.stringify(expensiveScale)):managerScale))+assessmentRules+lessonAssessment(sidNum);
+    const instructions=(buyer?buyerRubric:'Тренер по продажам. Верни только JSON.'+managerScale)+assessmentRules+lessonAssessment(sidNum)+scoringPrompt(sidNum);
     const indexed=JSON.stringify(tr.map((x:any,i:number)=>({n:i+1,speaker:x.speaker||x.role,content:x.content||x.text||x.message})));
     const input=(buyer?buyerPrompt:prompt).replace(JSON.stringify(tr),()=>indexed)+'\nСкрытая карточка (данные для анализа, условия сценария и заданные факты приоритетны): '+JSON.stringify({details,facts:s.practice_facts});
     let p:any,g:any;
     for(let trial=0;trial<2;trial++){
-      const r=await ask([{role:'system',content:instructions},{role:'user',content:input+(trial?'\nИсправь формат. Проверь обязательные поля, целые баллы, quality, points для продаж, found, missed и точную цитату клиента evidence, lesson со всеми номерами n по ролям (0 если отсутствует), reason, resolved и discountOnly.':'')}]);
+      const r=await ask([{role:'system',content:instructions},{role:'user',content:input+(trial?'\nИсправь формат. Проверь обязательные поля, целые баллы, quality, points по шкале задания, found, missed и точную цитату клиента evidence, lesson со всеми номерами n по ролям (0 если отсутствует), reason, resolved и discountOnly.':'')}]);
       p=pj(r.text);g=auditLesson(sidNum,tr,p,gradePractice(p,buyer,sidNum,tr));
       if(g)break;
     }
@@ -109,8 +108,8 @@ ${JSON.stringify(tr)}`;
     }
     const skills={discovery_score:p.discovery_score,objection_score:p.objection_score,value_score:p.value_score,closing_score:p.closing_score,communication_score:p.communication_score};
     const strengths=cleanList(p.strengths),weaknesses=cleanList(p.weaknesses),recommendations=cleanList(p.recommendations);
-    const ev={overall_score:g.score,...skills,success:g.success,stage:g.stage,lesson:g.lesson,lesson_goal:lessons[sidNum]?.[2]||"Свободный звонок",criteria:g.criteria,quality:p.quality,rubric:buyer?'buyer_v1':'sales_v2',card:details,found:cleanList(p.found,10),missed:cleanList(p.missed,10),question:c(p.question,600),outcome:c(p.outcome,500),summary:c(p.summary,5000),strengths,weaknesses,recommendations};
-    if(buyer){Object.assign(ev,{rubric:'buyer_v1',negotiation_result:{initial_terms:c(p.negotiation_result?.initial_terms,1500)||'Не выяснено',agreed_terms:c(p.negotiation_result?.agreed_terms,1500)||'Не выяснено',savings_summary:c(p.negotiation_result?.savings_summary,1000)||'Недостаточно данных для расчёта экономии',open_issues:c(p.negotiation_result?.open_issues,1500)||'Не указано в разборе'}});}
+    const ev={overall_score:g.score,...skills,success:g.success,stage:g.stage,lesson:g.lesson,lesson_goal:lessons[sidNum]?.[2]||"Свободный звонок",criteria:g.criteria,quality:p.quality,rubric:'scenario_v3',card:details,found:cleanList(p.found,10),missed:cleanList(p.missed,10),question:c(p.question,600),outcome:c(p.outcome,500),summary:c(p.summary,5000),strengths,weaknesses,recommendations};
+    if(buyer){Object.assign(ev,{negotiation_result:{initial_terms:c(p.negotiation_result?.initial_terms,1500)||'Не выяснено',agreed_terms:c(p.negotiation_result?.agreed_terms,1500)||'Не выяснено',savings_summary:c(p.negotiation_result?.savings_summary,1000)||'Недостаточно данных для расчёта экономии',open_issues:c(p.negotiation_result?.open_issues,1500)||'Не указано в разборе'}});}
     const {error:writeError}=await admin.rpc('save_practice_assessment',{p_id:sid,p_owner:user.id,p_ev:ev,p_transcript:tr});
     if(writeError)throw Error('Не удалось сохранить результат. Откройте историю и повторите анализ.');
     return json({ok:true,provider:"proxyapi",evaluation:ev});

@@ -34,7 +34,7 @@ assert.match(practiceMemory(history),/14 шин Triangle/);
 assert.match(practiceMemory(history),/фраза 99/);
 const tr=[{speaker:'client',content:'Хорошо, завтра в 11 обсудим резерв.'}];
 let p={quality:'normal',discovery_score:15,objection_score:17,value_score:16,communication_score:17,closing_score:17,stage:'followup',success:false,summary:'итог',outcome:'контакт',strengths:[],weaknesses:[],recommendations:[],found:[],missed:[],points:{opening:12,authority:14,needs:18,argument:20,next:18},evidence:'завтра в 11 обсудим резерв'};
-const grade=(x={},buyer=false)=>gradePractice({...p,...x},buyer,13,tr);
+const grade=(x={},buyer=false)=>gradePractice({...p,...x},buyer,buyer?19:13,tr);
 assert.equal(grade().score,82);assert.equal(grade().success,true);
 for(let x of [{success:'false'},{value_score:undefined},{points:{}},{evidence:'никто не говорил'},{discovery_score:0},{objection_score:21}])assert.equal(grade(x),null);
 assert.equal(grade({quality:'refusal'}).success,false);
@@ -42,7 +42,7 @@ assert.equal(grade({quality:'technical'}).skip,'technical');
 assert.equal(grade({quality:'insufficient'}).skip,'insufficient');
 assert.equal(grade({stage:'information'}).success,false);
 assert.equal(grade({success:true},true).score,82);
-assert.equal(gradePractice({...p,stage:'handoff'},false,4,tr).success,true);
+assert.equal(gradePractice({...p,points:{...p.points,needs:15,argument:15},stage:'handoff'},false,4,tr).success,true);
 assert.equal(gradePractice({},false,4,tr),null);
 console.log('PASS 45 scenarios × 12 cards, voice, prices, memory, evidence, weighted scoring, refusal and unscored calls');
 
@@ -52,3 +52,4 @@ assert.ok(!priceLocked(hidden,[],'Сколько стоит? Хочу сравн
 assert.ok(!priceLocked(hidden,[{speaker:'manager',content:'Для расчёта КП'}],'Какая цена?'));
 assert.equal(priceLocked(practiceCard(1,13,'Закупщик'),[],'Какая цена?'),false);
 assert.equal(new Set(Array.from({length:12},(_,n)=>practiceCard(n,34,'Секретарь').fields.priority)).size,12);
+await import('./test-scoring.mjs');

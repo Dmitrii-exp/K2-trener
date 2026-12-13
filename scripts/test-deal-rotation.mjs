@@ -28,15 +28,15 @@ for(const role of ['manager','buyer']){
    };
    if(pricing){
     const skipped=await actOnLab('deal',roundTrip(d),'reply','Дам скидку',async()=>({reply:'Согласен на скидку'}));
-    const denied=await actOnLab('deal',skipped,'advance','',async()=>({passed:true,feedback:'Ок',agreements:[{employee_quote:'Дам скидку',counterpart_quote:'Согласен на скидку'}]}));
+    const denied=await actOnLab('deal',skipped,'advance','',async()=>({passed:true,stagePoints:[10,12,8],feedback:'Ок',agreements:[{employee_quote:'Дам скидку',counterpart_quote:'Согласен на скидку'}]}));
     assert.equal(denied.stage,3);
     d=await actOnLab('deal',roundTrip(d),'reply',listening.probe,async()=>({reply:listening.need}));
    }
    d=await actOnLab('deal',roundTrip(d),'reply',user,async(_,input)=>{check(input);return {reply}});
-   d=await actOnLab('deal',roundTrip(d),'advance','',async(_,input)=>{check(input);return {passed:true,listening,feedback:'Верно',agreements:[{employee_quote:user,counterpart_quote:reply}]}});
+   d=await actOnLab('deal',roundTrip(d),'advance','',async(_,input)=>{check(input);return {passed:true,stagePoints:d.scorePlan[d.stage].map(x=>x[1]),listening,feedback:'Верно',agreements:[{employee_quote:user,counterpart_quote:reply}]}});
    assert.deepEqual(d.dealCard,card);checked++;
   }
-  assert.equal(d.finished,true);
+  assert.equal(d.finished,true);assert.equal(d.result.score,100);assert.equal(d.score,100);
  }
  assert.deepEqual([companies.size,products.size,volumes.size,people.size],[12,12,12,6]);
  const old=newDeal(role);
