@@ -1,4 +1,8 @@
-const voices = ['meridian','stone','ripple','vesper','cinder','beacon','willow','quartz','gleam','delta'];
+export function providerVoice(voice:string) {
+  return voice === 'alexander' ? {id:'voice_6b1efcd0cea08191ab2c5cbb04a016cf'} : voice;
+}
+
+const voices = ['alexander','meridian','stone','ripple','vesper','cinder','beacon','willow','quartz','gleam','delta'];
 type Card = {buyer:boolean, technical:boolean, fields:{role:string}};
 
 export function liveVoice(card:Card, requested:unknown) {
@@ -14,6 +18,7 @@ export function liveVoice(card:Card, requested:unknown) {
 }
 
 export function voiceStyle(voice:string) {
+  if (voice === 'alexander') return ' Говори только по-русски, о себе в мужском роде. Естественное произношение носителя русского языка из России. Низкий, слегка хрипловатый голос мужчины около 45 лет. Спокойная разговорная манера, средний темп, естественные паузы, без дикторской подачи. ';
   const gender = ['gleam','willow','quartz','delta'].includes(voice) ? 'женском' : 'мужском';
   return ' Говори о себе в '+gender+' роде. Сохраняй естественное русское произношение.';
 }
