@@ -4,10 +4,8 @@ import reg_ru_release as reg
 from pathlib import Path
 
 BASE = {
-    "manager-history.js": "368a0469b8c7f27105ab8093932bd8bbe5607861f168dba5ffa4ae9cf090878b",
-    "cold-call-voice-v5.js": "19f6de1c469dffa85074d3f2d74d0a55fb774551994573ec7b753554f251ef14",
-    "negotiation-lab.js": "023083152c2774fefe133dd15cea93d071e7338d013050842479646253880845",
-    "index.html": "8b06f5290673fdaf275ce36c5e3561c38328996e3bd7e6de7b4b093dd5f2ae35",
+    "manager-history.js": "8cfc6664cd022f29896f23facb9a69a0c532ca19247d036751048f65765b447a",
+    "index.html": "28ce8693c6397f976769d52dfab67cc7b6309c8790091c21ac8b744d1747cb2a",
 }
 reg.FILES = tuple(BASE)
 if sys.argv[1] == 'deploy':

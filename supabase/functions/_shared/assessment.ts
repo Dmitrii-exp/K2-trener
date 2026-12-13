@@ -1,8 +1,9 @@
+import { expensiveScale } from "./lesson.ts";
 export const salesScale=[
  ['opening','Начало разговора и контакт',15],
- ['authority','Полномочия и порядок закупки',15],
- ['needs','Потребности и причины',25],
- ['argument','Аргументация и возражения',25],
+ ['authority','Полномочия и контекст решения',15],
+ ['needs','Выявление потребности и причины',25],
+ ['argument','Ответ с учётом слов клиента',25],
  ['next','Согласованный следующий шаг',20]
 ] as const;
 export const assessmentRules=`
@@ -20,13 +21,14 @@ export function gradePractice(p:any,buyer:boolean,sid:number,tr:any[]){
  const skills=['discovery_score','objection_score','value_score','closing_score','communication_score'];
  if(!skills.every(k=>valid(p[k],20))||typeof p.success!=='boolean'||!['summary','outcome'].every(k=>typeof p[k]==='string'&&p[k].trim())||!['strengths','weaknesses','recommendations','found','missed'].every(k=>Array.isArray(p[k])&&p[k].every((v:any)=>typeof v==='string')))return null;
  if(buyer)return {score:skills.reduce((sum,k)=>sum+p[k],0),success:p.quality!=='refusal'&&p.success,stage:p.quality==='refusal'?'refusal':'supplier'};
- if(!salesScale.every(([k,,max])=>valid(p.points?.[k],max)))return null;
+ const scale=sid===1?expensiveScale:salesScale;
+ if(!scale.every(([k,,max])=>valid(p.points?.[k],max)))return null;
  const stage=p.quality==='refusal'?'refusal':p.stage;
  if(!['refusal','information','identified','handoff','proposal','followup','test','order','target'].includes(stage))return null;
  const target=['proposal','followup','test','order','target'].includes(stage)||stage==='handoff'&&[4,9,16,34,35,44].includes(sid);
  const tidy=(s:any)=>String(s||'').toLowerCase().replace(/[^а-яёa-z0-9]/gi,'');
  const quote=tidy(p.evidence);
  if(target&&(quote.length<2||!tr.some(x=>['client','customer','assistant'].includes(x.speaker||x.role)&&tidy(x.content||x.text).includes(quote))))return null;
- const criteria=salesScale.map(([k,label,max])=>[label,p.points[k],max]);
- return {score:salesScale.reduce((sum,[k])=>sum+p.points[k],0),criteria,success:target,stage};
+ const criteria=scale.map(([k,label,max])=>[label,p.points[k],max]);
+ return {score:scale.reduce((sum,[k])=>sum+p.points[k],0),criteria,success:target,stage};
 }

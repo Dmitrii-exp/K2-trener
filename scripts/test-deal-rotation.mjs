@@ -16,7 +16,9 @@ for(const role of ['manager','buyer']){
   const steps=role==='manager'?5:4;
   for(let j=0;j<steps;j++){
    assert.equal(d.stage,j);
-   const user='Подтвердим условие этапа '+j;
+   const pricing=role==='manager'&&j===3;
+   const listening={probe:'С чем сравнили цену?',need:'У других доставка включена',answer:'При предоплате включим доставку вместо скидки'};
+   const user=pricing?listening.answer:'Подтвердим условие этапа '+j;
    const reply=role==='manager'&&j===0?'Передаю контакт 88005353555':'Подтверждаю условие этапа '+j;
    const check=input=>{
     assert.ok(input.facts.includes(card.company)&&input.facts.includes(card.product)&&input.facts.includes(card.qty+' шт.')&&input.facts.includes(card.approval));
@@ -24,8 +26,14 @@ for(const role of ['manager','buyer']){
     assert.ok(input.facts.includes(String(card.qty*28000+18000)+' ₽'));
     assert.equal((input.previous||input.agreements).length,j);
    };
+   if(pricing){
+    const skipped=await actOnLab('deal',roundTrip(d),'reply','Дам скидку',async()=>({reply:'Согласен на скидку'}));
+    const denied=await actOnLab('deal',skipped,'advance','',async()=>({passed:true,feedback:'Ок',agreements:[{employee_quote:'Дам скидку',counterpart_quote:'Согласен на скидку'}]}));
+    assert.equal(denied.stage,3);
+    d=await actOnLab('deal',roundTrip(d),'reply',listening.probe,async()=>({reply:listening.need}));
+   }
    d=await actOnLab('deal',roundTrip(d),'reply',user,async(_,input)=>{check(input);return {reply}});
-   d=await actOnLab('deal',roundTrip(d),'advance','',async(_,input)=>{check(input);return {passed:true,feedback:'Верно',agreements:[{employee_quote:user,counterpart_quote:reply}]}});
+   d=await actOnLab('deal',roundTrip(d),'advance','',async(_,input)=>{check(input);return {passed:true,listening,feedback:'Верно',agreements:[{employee_quote:user,counterpart_quote:reply}]}});
    assert.deepEqual(d.dealCard,card);checked++;
   }
   assert.equal(d.finished,true);

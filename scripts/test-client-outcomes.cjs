@@ -16,7 +16,7 @@ const context={console,Request,Response,FormData,TextDecoder,Uint8Array,atob,esc
  }
 };
 vm.createContext(context);
-vm.runInContext(compile('supabase/functions/_shared/ai-access.ts')+'\n'+shared+'\n'+compile('supabase/functions/_shared/supplier-behavior.ts')+'\n'+compile('supabase/functions/_shared/product-catalog-data.ts')+'\n'+compile('supabase/functions/_shared/product-catalog.ts')+'\n'+compile('supabase/functions/_shared/practice.ts')+'\n'+compile('supabase/functions/chat-client/index.ts'),context);
+vm.runInContext(compile('supabase/functions/_shared/ai-access.ts')+'\n'+shared+'\n'+compile('supabase/functions/_shared/supplier-behavior.ts')+'\n'+compile('supabase/functions/_shared/product-catalog-data.ts')+'\n'+compile('supabase/functions/_shared/product-catalog.ts')+'\n'+compile('supabase/functions/_shared/practice.ts')+'\n'+compile('supabase/functions/_shared/lesson.ts')+'\n'+compile('supabase/functions/chat-client/index.ts'),context);
 async function call(extra={}){
  const body={session_id:session,message:'Качество и применимость подтверждаем документацией. Кто отвечает за закупку?',scenario:{id:1,title:'Шины',client_role:'Техник',objective:'Обсудить качество шин'},transcript:[{speaker:'client',content:'За цену не отвечаю, оцениваю качество шин.'}],...extra};
  mockScenario=body.scenario.id;

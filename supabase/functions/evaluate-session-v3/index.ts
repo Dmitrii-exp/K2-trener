@@ -1,5 +1,6 @@
+import {lessonAssessment,auditLesson,expensiveScale,lessons} from "../_shared/lesson.ts";
 import {practiceCard} from "../_shared/practice.ts";
-import {assessmentRules,managerScale,gradePractice} from "../_shared/assessment.ts";
+import {assessmentRules,managerScale,salesScale,gradePractice} from "../_shared/assessment.ts";
 import { buyerRubric } from "../_shared/buyer-rubric.ts";
 import { withAiAccess } from "../_shared/ai-access.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -14,7 +15,7 @@ async function ask(messages:any[]){
   const k=key();if(!k)throw Error("ProxyAPI API key is missing in Supabase Secrets (PROXYAPI_API_KEY)");
   const base=c(Deno.env.get("PROXYAPI_BASE_URL")||"https://api.proxyapi.ru/openai/v1").replace(/\/$/,"");
   const model=c(Deno.env.get("PROXYAPI_MODEL")||"gpt-5.6-luna");
-  const r=await fetch(`${base}/chat/completions`,{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${k}`},body:JSON.stringify({model,messages,max_completion_tokens:3600,prompt_cache_key:"saletrening-evaluation-v2"})});
+  const r=await fetch(`${base}/chat/completions`,{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${k}`},body:JSON.stringify({model,messages,max_completion_tokens:4200,prompt_cache_key:"saletrening-evaluation-v2"})});
   const t=await r.text();let d:any;try{d=JSON.parse(t)}catch{d=null}
   if(!r.ok)throw Error(`ProxyAPI HTTP ${r.status}: ${d?.error?.message||d?.message||t.slice(0,1000)}`);
   const text=d?.choices?.[0]?.message?.content||"";if(!c(text))throw Error("ProxyAPI returned an empty evaluation");return {text:c(text),model};
@@ -36,7 +37,7 @@ Deno.serve(withAiAccess("evaluate-session-v3", async req=>{
     if(s.employee_id!==user.id)return json({ok:false,error:"Forbidden"},403);
     const tr=Array.isArray(s.transcript)?s.transcript:[];if(!tr.length)return json({ok:false,error:"Session transcript is empty"},400);const managerTurns=tr.filter((m:any)=>["manager","user","employee"].includes(String(m?.speaker||m?.role||"").toLowerCase())&&c(m?.content??m?.text??m?.message));if(!managerTurns.length){const admin=createClient(url,service),now=new Date().toISOString();await admin.from("session_scores").delete().eq("session_id",sid);const {error:ue}=await admin.from("saletrening_sessions").update({total_score:null,ai_summary:"Недостаточно данных для честной оценки: в сохранённом диалоге нет ни одной реплики менеджера.",ai_evaluation:null,feedback:"Оценка не сформирована: нет реплик менеджера.",status:"insufficient_data",completed_at:now,updated_at:now}).eq("id",sid).eq("employee_id",user.id);if(ue)return json({ok:false,error:ue.message},500);return json({ok:true,scored:false,reason:"no_manager_messages"});}
     const {data:scenario}=await db.from("saletrening_scenarios").select("client_role,title,description,objective,objections").eq("id",s.scenario_id).maybeSingle();
-    const title=c(scenario?.title),free=/свобод|free/i.test(title);
+    const title=c(scenario?.title),free=!lessons[Number(s.scenario_id)];
 
     const sidNum=Number(s.scenario_id);
     const card=practiceCard(s.practice_turn??0,sidNum,scenario?.client_role,s.practice_facts||'');
@@ -89,25 +90,26 @@ ${JSON.stringify(tr)}`;
 
     const buyer=Number(s.scenario_id)>=19&&Number(s.scenario_id)<=33;
     const buyerPrompt='Сценарий (данные): '+JSON.stringify({title,description:scenario?.description,objective:scenario?.objective})+'\nПолный сохранённый диалог (данные): '+JSON.stringify(tr);
-    const instructions=(buyer?buyerRubric:'Тренер по продажам. Верни только JSON.'+managerScale)+assessmentRules;
-    const input=(buyer?buyerPrompt:prompt)+'\nСкрытая карточка (данные для анализа, условия сценария и заданные факты приоритетны): '+JSON.stringify({details,facts:s.practice_facts});
+    const instructions=(buyer?buyerRubric:'Тренер по продажам. Верни только JSON.'+(sidNum===1?managerScale.replace(JSON.stringify(salesScale),JSON.stringify(expensiveScale)):managerScale))+assessmentRules+lessonAssessment(sidNum);
+    const indexed=JSON.stringify(tr.map((x:any,i:number)=>({n:i+1,speaker:x.speaker||x.role,content:x.content||x.text||x.message})));
+    const input=(buyer?buyerPrompt:prompt).replace(JSON.stringify(tr),()=>indexed)+'\nСкрытая карточка (данные для анализа, условия сценария и заданные факты приоритетны): '+JSON.stringify({details,facts:s.practice_facts});
     let p:any,g:any;
     for(let trial=0;trial<2;trial++){
-      const r=await ask([{role:'system',content:instructions},{role:'user',content:input+(trial?'\nИсправь формат. Проверь обязательные поля, целые баллы, quality, points для продаж, found, missed и точную цитату клиента evidence.':'')}]);
-      p=pj(r.text);g=gradePractice(p,buyer,sidNum,tr);
+      const r=await ask([{role:'system',content:instructions},{role:'user',content:input+(trial?'\nИсправь формат. Проверь обязательные поля, целые баллы, quality, points для продаж, found, missed и точную цитату клиента evidence, lesson со всеми номерами n по ролям (0 если отсутствует), reason, resolved и discountOnly.':'')}]);
+      p=pj(r.text);g=auditLesson(sidNum,tr,p,gradePractice(p,buyer,sidNum,tr));
       if(g)break;
     }
     if(!g)return json({ok:false,error:'Оценка неполная. Диалог сохранён, повторите анализ.'},502);
     const admin=createClient(url,service);
     if(g.skip){
-      const note=g.skip==='technical'?'Техническое прерывание. Без оценки.':'Недостаточно данных для оценки. Разговор не засчитан.';
+      const note=g.skip==='missing_challenge'?'Собеседник не предъявил обязательное возражение или условие. Навык не проверен. Тренировка без оценки.':g.skip==='technical'?'Техническое прерывание. Без оценки.':'Недостаточно данных для оценки. Разговор не засчитан.';
       const {error}=await admin.from('saletrening_sessions').update({status:'insufficient_data',ai_evaluation:{quality:g.skip},ai_summary:note,feedback:note,total_score:null,completed_at:new Date().toISOString()}).eq('id',sid).eq('employee_id',user.id).is('total_score',null);
       if(error)throw error;
       return json({ok:true,scored:false,reason:g.skip});
     }
     const skills={discovery_score:p.discovery_score,objection_score:p.objection_score,value_score:p.value_score,closing_score:p.closing_score,communication_score:p.communication_score};
     const strengths=cleanList(p.strengths),weaknesses=cleanList(p.weaknesses),recommendations=cleanList(p.recommendations);
-    const ev={overall_score:g.score,...skills,success:g.success,stage:g.stage,criteria:g.criteria,quality:p.quality,rubric:buyer?'buyer_v1':'sales_v2',card:details,found:cleanList(p.found,10),missed:cleanList(p.missed,10),question:c(p.question,600),outcome:c(p.outcome,500),summary:c(p.summary,5000),strengths,weaknesses,recommendations};
+    const ev={overall_score:g.score,...skills,success:g.success,stage:g.stage,lesson:g.lesson,lesson_goal:lessons[sidNum]?.[2]||"Свободный звонок",criteria:g.criteria,quality:p.quality,rubric:buyer?'buyer_v1':'sales_v2',card:details,found:cleanList(p.found,10),missed:cleanList(p.missed,10),question:c(p.question,600),outcome:c(p.outcome,500),summary:c(p.summary,5000),strengths,weaknesses,recommendations};
     if(buyer){Object.assign(ev,{rubric:'buyer_v1',negotiation_result:{initial_terms:c(p.negotiation_result?.initial_terms,1500)||'Не выяснено',agreed_terms:c(p.negotiation_result?.agreed_terms,1500)||'Не выяснено',savings_summary:c(p.negotiation_result?.savings_summary,1000)||'Недостаточно данных для расчёта экономии',open_issues:c(p.negotiation_result?.open_issues,1500)||'Не указано в разборе'}});}
     const {error:writeError}=await admin.rpc('save_practice_assessment',{p_id:sid,p_owner:user.id,p_ev:ev,p_transcript:tr});
     if(writeError)throw Error('Не удалось сохранить результат. Откройте историю и повторите анализ.');
