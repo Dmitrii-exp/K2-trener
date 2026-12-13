@@ -2,7 +2,7 @@ import { practiceCard, progression } from "../_shared/practice.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.118.0";
 import { withAiAccess } from "../_shared/ai-access.ts";
-import { actOnLab, labText, labTranscript, newDeal, newReplay } from "../_shared/negotiation-lab.ts";
+import { actOnLab, labText, labTranscript, newDeal, newReplay, dealForTurn } from "../_shared/negotiation-lab.ts";
 const labHeaders={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"};
 const json=(body:any,status=200)=>new Response(JSON.stringify(body),{status,headers:labHeaders});
 const uuid=(v:any)=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -42,7 +42,7 @@ Deno.serve(withAiAccess("negotiation-lab", async req=>{
     const {data:r,error}=await db.from('negotiation_labs').select('*').eq('id',b.review_id).maybeSingle();
     if(error||!r||r.owner_id!==user.id||r.kind!=='review'||!r.data.finished)return json({ok:false,error:'Эпизод недоступен.'},403);
     state=newReplay({...r.data,id:r.id},b.moment);source=r.source_session_id;key='replay:'+r.id+':'+b.moment;
-   }else if(action==='deal'){state=newDeal(b.role);key='deal:'+b.role;}
+   }else if(action==='deal'){state={...newDeal(b.role),pendingCard:true};key='deal:'+b.role;}
    else return json({ok:false,error:'Попытка недоступна.'},404);
    const created=await admin.rpc('create_negotiation_lab',{p_user_id:user.id,p_id:b.id,p_kind:kind,p_source_session_id:source,p_key:key,p_data:state});if(created.error)throw Error('Не удалось создать попытку. Повторите запрос.');
   }
@@ -54,6 +54,9 @@ Deno.serve(withAiAccess("negotiation-lab", async req=>{
   claimed=true;
   const lab=turn.lab;
   const rotated=lab.practice_turn??existing?.practice_turn??0;
+  if(lab.kind==='deal'&&lab.data.pendingCard===true){
+   lab.data=dealForTurn(lab.data.role,lab.practice_turn);
+  }
   const sample=practiceCard(rotated,lab.data.role==='buyer'?19:9);
   const style=sample.buyer?sample.fields.priority:sample.fields.priority||sample.fields.context;
   const hidden=progression+' Скрытый мотив для нового кейса: '+style+'. Не меняй заданные роли, цену, размер, количество и полномочия этапа. Старые договорённости обязательны.';

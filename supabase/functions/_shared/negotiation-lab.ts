@@ -1,3 +1,4 @@
+import { practiceCard } from "./practice.ts";
 import { clientDiscoveryRules, clientMileageFacts, clientOutcomeRules, clientQuoteInputRules } from "./client-outcomes.ts";
 export const labText=(v:any,n=2000)=>typeof v==='string'?v.trim().slice(0,n):'';
 const strings=(v:any)=>Array.isArray(v)?v.map(x=>labText(x,700)).filter(Boolean).slice(0,3):[];
@@ -25,6 +26,46 @@ export function newDeal(role:string){
  if(!['manager','buyer'].includes(role))throw Error('Выберите менеджера или закупщика.');
  return {role,brief:role==='buyer'?'Вы закупщик автопарка. Нужно 20 новых грузовых шин 315/70 R22.5, без восстановления, с сертификатом и гарантией 12 месяцев, в течение 7 дней. Добейтесь лучших совокупных условий без лишнего объёма.':'Вы менеджер оптовой шинной компании. Автопарку нужны 20 новых грузовых шин 315/70 R22.5 с сертификатом и гарантией 12 месяцев, в течение 7 дней.\n\nВ наличии 60 шин. Ваше предложение: 28 000 ₽ за штуку, доставка партии 18 000 ₽ за 3 рабочих дня, 100% предоплата.\n\nВаши полномочия: при подтверждённой предоплате — до 27 000 ₽ за штуку либо бесплатная доставка вместо скидки. Для партии от 40 штук — до 26 500 ₽. Отсрочка и другие бонусы требуют отдельного согласования.\n\nЦель: заинтересовать техника качеством, получить контакт закупщика и провести переговоры до конкретных договорённостей. Все условия учебные.',stage:0,finished:false,messages:[{role:'assistant',content:labStages[role][0][2],stage:0}],agreements:[],reports:[]};
 }
+// The database assigns the turn once on INSERT. Snapshot only visible task data.
+// Seller limits and hidden buying criteria never travel with a buyer's assignment.
+const companies=[
+ 'Степной рейс','Кубанская линия','Горный маршрут','Транзит Юг',
+ 'Донская доставка','Караван Юг','Пять дорог','Донской экспресс',
+ 'Южная магистраль','Степной груз','Перевал Транс','Кавказский маршрут'
+];
+const approvals=['собственник','коммерческий директор','руководитель отдела закупок','директор филиала','генеральный директор','финансовый директор'];
+export function dealForTurn(role:string,turn:number){
+ if(!Number.isSafeInteger(turn)||turn<0)throw Error('Нет номера учебной сделки.');
+ const sample=practiceCard(turn,13,'Закупщик');
+ const i=sample.i;
+ const tyre=sample.tire;
+ const qty=parseInt(String(sample.fields.lot),10);
+ if(!tyre||!Number.isInteger(qty)||qty<1||qty>60)throw Error('Не удалось подобрать учебную партию.');
+ const card={version:1,company:companies[i],city:String(sample.fields.delivery).split(',')[0],
+   fleet:sample.fields.fleet,qty,product:tyre.name.replace(/\b0pr\s*/gi,'').replace('22,5','22.5').replace(/(\d{2})R22/g,'$1 R22'),
+   technician:['главный механик','инженер по эксплуатации','технический специалист','механик автоколонны'][i%4],
+   procurement:['специалист по закупкам','начальник снабжения','закупщик автопарка'][i%3],
+   approval:approvals[i%6]};
+ const d:any=newDeal(role);
+ d.dealCard=card;
+ d.brief='Учебная компания «'+card.company+'», '+card.city+'.\n'+
+   d.brief.replace('Нужно 20 новых','Нужны 20 новых').replace('20 новых грузовых шин 315/70 R22.5',dealLot(card));
+ if(role==='manager')d.messages[0].content='Здравствуйте. Я '+card.technician+', отвечаю за эксплуатацию шин. Слушаю вас.';
+ else d.brief+='\nИтоговые условия у вас согласует '+card.approval+'.';
+ return d;
+}
+function dealLot(card:any){
+ return 'новые грузовые шины '+card.product+' в количестве '+card.qty+' шт.';
+}
+function dealFacts(d:any){
+ const c=d.dealCard;
+ if(!c)return trainingFacts;
+ return trainingFacts.replace('20 новых грузовых шин 315/70 R22.5, сертифицированных','новые сертифицированные грузовые шины '+c.product+' в количестве '+c.qty+' шт.')+
+  ' Автопарк «'+c.company+'», '+c.city+', '+c.fleet+'. Технический подбор ведёт '+c.technician+
+  ', коммерческие переговоры ведёт '+c.procurement+', конечное решение согласует '+c.approval+
+  '. Состав партии и условия задачи фиксированы на всех этапах. Сумма до уступок за шины '+(c.qty*28000)+' ₽, с доставкой '+(c.qty*28000+18000)+' ₽. Не выдумывай одобрение руководителя. Не требуй дополнительного этапа. Скрытые полномочия продавца и мотивы покупателя не перечисляй. Покупателю не раскрывай пороги уступок. Не смешивай цены продавца с текущей закупочной ценой клиента.';
+}
+
 export function newReplay(review:any,index:number){
  const moment=review.moments?.[index];if(!moment||!Number.isInteger(moment.turn_index)||!review.transcript?.[moment.turn_index])throw Error('Эпизод недоступен.');
  return {role:review.role,finished:false,moment,prefix:review.transcript.slice(0,moment.turn_index),messages:[],source_review:review.id||null};
@@ -86,8 +127,9 @@ export async function actOnLab(kind:string,data:any,action:string,message:string
    d.lastFeedback=null;
    return d;
   }
-  const context=kind==='replay'?{before:d.prefix,original_response:d.moment.quote,focus:d.moment.skill,replayed:d.messages}:{facts:trainingFacts+deliveryFacts,role:d.role,stage:labStages[d.role][d.stage],agreements:d.agreements,current:[...current,{role:'user',content:message}]};
-  const p=jsonData(await ask(rules+(d.role==='manager'?(kind==='replay'?clientOutcomeRules:clientQuoteInputRules+clientDiscoveryRules+clientMileageFacts):'')+' Сейчас играй ТОЛЬКО собеседника сотрудника, не тренера. Не подсказывай и не оценивай. '+(kind==='replay'?'Продолжи исходный разговор с момента замены реплики сотрудника. Старую заменённую реплику считай несказанной, будущие исходные ответы тебе неизвестны. Не сообщай, что это повтор.':('Сотрудник — '+role+'. Этап: '+labStages[d.role][d.stage][0]+'. '+(discoveryCheck?' Цель — выявление потребности. Не зацикливайся на цене доставки и не требуй на этом этапе точный итог заказа. ':'')+(d.role==='manager'&&d.stage===0?'Ты техник: отвечаешь за качество, не уполномочен торговаться о цене. Если сотрудник заинтересовал качеством и вежливо просит контакт, продиктуй только учебный номер закупщика 88005353555. Не отдавай контакт без заинтересованности.':d.role==='buyer'?'Ты оптовый продавец шин. Уступай только в разрешённых пределах, за встречное условие.':'Ты закупщик автопарка. Учитывай ранее подтверждённые условия и реагируй на качество аргументов.')))+' Формат {"reply":"реплика собеседника"}.',context));
+  const context=kind==='replay'?{before:d.prefix,original_response:d.moment.quote,focus:d.moment.skill,replayed:d.messages}:{facts:dealFacts(d)+deliveryFacts,role:d.role,stage:labStages[d.role][d.stage],agreements:d.agreements,current:[...current,{role:'user',content:message}]};
+  const activeRole=d.dealCard&&managerDeal?' В этом разговоре твоя должность — '+(d.stage===0?d.dealCard.technician:d.dealCard.procurement)+'. Говори от лица этой должности, в рамках полномочий этапа. Не выдавай всю цепочку согласования без вопроса. ':'';
+  const p=jsonData(await ask(rules+activeRole+(d.role==='manager'?(kind==='replay'?clientOutcomeRules:clientQuoteInputRules+clientDiscoveryRules+clientMileageFacts):'')+' Сейчас играй ТОЛЬКО собеседника сотрудника, не тренера. Не подсказывай и не оценивай. '+(kind==='replay'?'Продолжи исходный разговор с момента замены реплики сотрудника. Старую заменённую реплику считай несказанной, будущие исходные ответы тебе неизвестны. Не сообщай, что это повтор.':('Сотрудник — '+role+'. Этап: '+labStages[d.role][d.stage][0]+'. '+(discoveryCheck?' Цель — выявление потребности. Не зацикливайся на цене доставки и не требуй на этом этапе точный итог заказа. ':'')+(d.role==='manager'&&d.stage===0?'Ты технический сотрудник: отвечаешь за качество, не уполномочен торговаться о цене. Если сотрудник заинтересовал качеством и вежливо просит контакт, продиктуй только учебный номер закупщика 88005353555. Не отдавай контакт без заинтересованности.':d.role==='buyer'?'Ты оптовый продавец шин. Уступай только в разрешённых пределах, за встречное условие.':'Ты закупщик автопарка. Учитывай ранее подтверждённые условия и реагируй на качество аргументов.')))+' Формат {"reply":"реплика собеседника"}.',context));
   d.messages.push({role:'assistant',content:visibleReply(p.reply),...(kind==='deal'?{stage:d.stage}:{})});d.lastFeedback=null;return d;
  }
  if(!turns)throw Error('Сначала ответьте собеседнику хотя бы один раз.');
@@ -97,7 +139,7 @@ export async function actOnLab(kind:string,data:any,action:string,message:string
   d.result={comparison:p.comparison,reason:labText(p.reason,1600),strengths:strings(p.strengths),improvements:strings(p.improvements)};d.finished=true;return d;
  }
  if(kind!=='deal'||!['advance','finish'].includes(action))throw Error('Неизвестное действие.');
- const p=jsonData(await ask(rules+' Оцени ТОЛЬКО текущий этап сделки по его цели. passed=true только если цель явно достигнута в диалоге. Не принимай обещание уточнить за согласованные условия. Не разрешай пропустить этап. agreements содержит до 5 пар ДОСЛОВНЫХ цитат из текущего этапа: employee_quote и counterpart_quote, в которых ОБЕ стороны явно подтверждают одно условие. Для этапа техника — согласованная передача контакта. Не сохраняй неподтверждённые предложения.'+discoveryCheck+(managerDeal?' Не считай ошибкой менеджера отсутствие данных, которые он прямо запросил и которые ИИ-клиент не сообщил. Не требуй расчёта на основании таких данных. Оцени работу по тому, что стороны действительно обсудили.':'')+' Формат {"passed":false,"feedback":"...","strengths":[],"improvements":[],"agreements":[{"employee_quote":"...","counterpart_quote":"..."}]}.',{role,objective:labStages[d.role][d.stage][1],facts:trainingFacts+deliveryFacts,previous:d.agreements,dialogue:current}));
+ const p=jsonData(await ask(rules+' Оцени ТОЛЬКО текущий этап сделки по его цели. passed=true только если цель явно достигнута в диалоге. Не принимай обещание уточнить за согласованные условия. Не разрешай пропустить этап. agreements содержит до 5 пар ДОСЛОВНЫХ цитат из текущего этапа: employee_quote и counterpart_quote, в которых ОБЕ стороны явно подтверждают одно условие. Для этапа техника — согласованная передача контакта. Не сохраняй неподтверждённые предложения.'+discoveryCheck+(managerDeal?' Не считай ошибкой менеджера отсутствие данных, которые он прямо запросил и которые ИИ-клиент не сообщил. Не требуй расчёта на основании таких данных. Оцени работу по тому, что стороны действительно обсудили.':'')+' Формат {"passed":false,"feedback":"...","strengths":[],"improvements":[],"agreements":[{"employee_quote":"...","counterpart_quote":"..."}]}.',{role,objective:labStages[d.role][d.stage][1],facts:dealFacts(d)+deliveryFacts,previous:d.agreements,dialogue:current}));
  if(typeof p.passed!=='boolean'||!labText(p.feedback))throw Error('Некорректная проверка этапа. Повторите запрос.');
  const agreements=[];for(const a of Array.isArray(p.agreements)?p.agreements:[]){const u=labText(a.employee_quote,1200),c=labText(a.counterpart_quote,1200);if(u.length>=4&&c.length>=4&&current.some((m:any)=>m.role==='user'&&m.content.includes(u))&&current.some((m:any)=>m.role==='assistant'&&m.content.includes(c)))agreements.push({stage:d.stage,employee_quote:u,counterpart_quote:c});if(agreements.length===5)break;}
  let passed=p.passed&&agreements.length>0;
@@ -109,5 +151,6 @@ export async function actOnLab(kind:string,data:any,action:string,message:string
  if(!passed)return d;
  d.agreements.push(...agreements);d.reports.push({...feedback,stage:d.stage});
  if(d.stage===labStages[d.role].length-1){d.finished=true;d.result={...feedback,completed_stages:d.reports.length,total_stages:labStages[d.role].length,reason:'Все этапы учебной сделки пройдены. '+feedback.feedback};}
- else{d.stage++;d.lastFeedback=null;d.messages.push({role:'assistant',stage:d.stage,content:labStages[d.role][d.stage][2]});}return d;
+ else{d.stage++;d.lastFeedback=null;d.messages.push({role:'assistant',stage:d.stage,content:d.dealCard&&d.role==='manager'&&d.stage===1?
+ 'Здравствуйте. Я '+d.dealCard.procurement+' компании «'+d.dealCard.company+'». Мне передали ваш контакт. Слушаю вас.':labStages[d.role][d.stage][2]});}return d;
 }
