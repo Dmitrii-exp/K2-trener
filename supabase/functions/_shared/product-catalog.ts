@@ -56,13 +56,25 @@ export function buildProductContext(context: any = {}, personaId = '', role = 'b
   return { instructions, meta: { version: '2026-10-26-v2', total: productCatalog.length, selected: facts.length, sizes, snapshot: true } };
 }
 
-const priceTopic = /цен|стоим|дорог|дешев|купил|плат|поч[её]м|по ч[её]м|бюджет|руб|₽|за сколько/i;
+const priceTopic = /(?:^|[^а-яё])(?:цен[аыеуо]|стоит|стоим|обход|дорог|дешев|купил|платите|платили|отда[её]|закупоч|поч[её]м|по ч[её]м|бюджет|руб|₽|за сколько)/i;
 
 export function buildBuyerTireContext(context: any, personaId: string, dialogue?: { message: string }) {
   const topic = [context.facts, context.scenario_title, context.objective, context.product].map(value => cleanText(value)).join(' ');
   const otherTyres = /легков|спецшин|сельхоз|трактор|погрузчик/i.test(topic) && !/грузов|тягач|полуприцеп/i.test(topic);
   if (otherTyres) return buildProductContext(context, personaId);
 
+  if(context.card){
+    const {tire,technical,gate}=context.card;
+    const meta={total:productCatalog.length,selected:tire?1:0};
+    if(!tire||gate)return {meta,instructions:'Нет подтверждённой позиции. Не выдумывай цену и не подменяй товар.'};
+    const requested=(dialogue?.message||'').match(/\d{3}\s*\/\s*\d{2}/)?.[0].replace(/\s/g,'');
+    const same=!requested||sizeKey(tire.size).startsWith(requested);
+    const entry={name:tire.name,axle:tire.axle,...(!technical&&same?{price_rub:tire.price_rub,date:tire.retrieved_on}:{})};
+    return {meta,instructions:`По запросу сразу назови бренд и размер. Используй только эту позицию учебного автопарка: ${tire.name}. На вопрос о цене ответь по существу сразу. Только при совпадении модели и размера используй price_rub как открытый ориентир за одну шину. Не подтверждай НДС, наличие и реальную закупку. В остальных случаях цена неизвестна. Не сообщай её без запроса.
+СПРАВОЧНИК:
+${JSON.stringify([entry])}
+КОНЕЦ СПРАВОЧНИКА.`};
+  }
   const configuredSizes = findSizes(topic);
   const relevantSizes = truckBuyerSizes.filter(size => configuredSizes.includes(sizeKey(size)));
   const sizes = relevantSizes.length ? relevantSizes : truckBuyerSizes;

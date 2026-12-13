@@ -222,7 +222,7 @@
         recent_persona_ids:readPersonaHistory(),
         persona_id:state.session?.clientPersonaId||null
       };
-      const history=(state.messages||[]).slice(-20).map(m=>({type:'message',role:m.speaker==='manager'?'user':'assistant',content:[{type:m.speaker==='manager'?'input_text':'output_text',text:String(m.content||'') }]})).filter(x=>x.content[0].text);
+      const history=(state.messages||[]).map(m=>({type:'message',role:m.speaker==='manager'?'user':'assistant',content:[{type:m.speaker==='manager'?'input_text':'output_text',text:String(m.content||'') }]})).filter(x=>x.content[0].text);
       const offer=await pc.createOffer(); await pc.setLocalDescription(offer);
       const answerResp=await fetch(PROJECT+'/gpt-live-session',{method:'POST',headers:await authHeaders(true),body:JSON.stringify({session_id:state.session.id,sdp:offer.sdp,session:{voice:(LIVE_VOICES.includes(coldCall?.liveVoice)?coldCall.liveVoice:LIVE_VOICE),client_context:clientContext,input:history}}),cache:'no-store'});
       const raw=await answerResp.text(); let j={}; try{j=raw?JSON.parse(raw):{}}catch{}
@@ -636,7 +636,7 @@
       const hard=String(difficulty).toLowerCase().includes('слож');
       coldCall.mode=Number(base.id)>=19&&Number(base.id)<=33?'buyer':'manager';
       const scenario={...base,cold_call:true,difficulty,resistance_level:hard?7:4,cold_call_difficulty:(hard?7:4)+'/10'};
-      const r=await sb.from('saletrening_sessions').insert({employee_id:state.user.id,company_id:state.profile.company_id,scenario_id:scenario.id,status:'started',transcript:[],voice_mode:true,difficulty_level:difficulty,assignment_id:window.__stPendingAssignmentId||null}).select().single();
+      const r=await sb.from('saletrening_sessions').insert({employee_id:state.user.id,company_id:state.profile.company_id,scenario_id:scenario.id,status:'started',transcript:[],voice_mode:true,practice_facts:String(coldCall?.facts||"").slice(0,4000),difficulty_level:difficulty,assignment_id:window.__stPendingAssignmentId||null}).select().single();
       if(r.error)throw new Error(r.error.message||'Не удалось создать сессию');
       window.__stPendingAssignmentId=null;window.__stColdCallScenarioOverride=null;state.session={...r.data,scenario};
       state.messages=[];

@@ -2,22 +2,24 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const {stripTypeScriptTypes}=require('node:module');
-const compile=path=>stripTypeScriptTypes(fs.readFileSync(path,'utf8')).replace(/^import .*;\s*$/gm,'').replace(/export (function|const) /g,'$1 ');
+const compile=path=>stripTypeScriptTypes(fs.readFileSync(path,'utf8')).replace(/^import .*;\s*$/gm,'').replace(/export (async function|function|const) /g,'$1 ');
 const shared=compile('supabase/functions/_shared/client-outcomes.ts');
 const session='11111111-2222-4333-8444-555555555555';
-let handler,payload,operation;
+let mockScenario=1;let handler,payload,operation;
 const context={console,Request,Response,FormData,TextDecoder,Uint8Array,atob,escape,decodeURIComponent,
  Deno:{env:{get:key=>({SUPABASE_URL:'https://db.test',SUPABASE_ANON_KEY:'public',SUPABASE_SERVICE_ROLE_KEY:'private',PROXYAPI_API_KEY:'test-provider-key'})[key]},serve:fn=>{handler=fn;}},
  fetch:async(url,init)=>{
   if(url.endsWith('/auth/v1/user'))return Response.json({id:'verified-manager'});
+  if(url.includes('/rest/v1/saletrening_sessions'))return Response.json([{practice_turn:0,scenario_id:mockScenario}]);
   if(url.includes('/rpc/')){operation=JSON.parse(init.body).p_operation;return Response.json({allowed:true});}
   payload=JSON.parse(init.body);return Response.json({choices:[{message:{content:'Ответ провайдера'}}]});
  }
 };
 vm.createContext(context);
-vm.runInContext(compile('supabase/functions/_shared/ai-access.ts')+'\n'+shared+'\n'+compile('supabase/functions/_shared/supplier-behavior.ts')+'\n'+compile('supabase/functions/_shared/product-catalog-data.ts')+'\n'+compile('supabase/functions/_shared/product-catalog.ts')+'\n'+compile('supabase/functions/chat-client/index.ts'),context);
+vm.runInContext(compile('supabase/functions/_shared/ai-access.ts')+'\n'+shared+'\n'+compile('supabase/functions/_shared/supplier-behavior.ts')+'\n'+compile('supabase/functions/_shared/product-catalog-data.ts')+'\n'+compile('supabase/functions/_shared/product-catalog.ts')+'\n'+compile('supabase/functions/_shared/practice.ts')+'\n'+compile('supabase/functions/chat-client/index.ts'),context);
 async function call(extra={}){
  const body={session_id:session,message:'Качество и применимость подтверждаем документацией. Кто отвечает за закупку?',scenario:{id:1,title:'Шины',client_role:'Техник',objective:'Обсудить качество шин'},transcript:[{speaker:'client',content:'За цену не отвечаю, оцениваю качество шин.'}],...extra};
+ mockScenario=body.scenario.id;
  const result=await handler(new Request('https://function.test',{method:'POST',headers:{Authorization:'Bearer test-user','Content-Type':'application/json'},body:JSON.stringify(body)}));
  assert.equal(result.status,200);return payload.messages;
 }
@@ -52,20 +54,21 @@ async function call(extra={}){
  assert.match(warrantyPrompt,/Если менеджер спросил, что важно при выборе/);
  const sizeQuestion='Какие типоразмеры вас интересуют?';
  const sizing=(await call({message:sizeQuestion,transcript:[]}))[0].content;
- for(const size of ['315/70 R22.5','385/65 R22.5','315/80 R22.5']) assert.ok(sizing.includes(size),size);
+ assert.ok(sizing.includes('315/70 R22.5')&&!sizing.includes('385/65 R22.5'),'One assigned product');
  const openingPrice='По какой цене вы сейчас покупаете 315/70 R22.5?';
- const first=(await call({message:openingPrice,transcript:[{speaker:'manager',content:openingPrice}]}))[0].content;
+ const commercial={id:13,title:'У нас есть поставщик',client_role:'Закупщик'};
+ const first=(await call({scenario:commercial,message:openingPrice,transcript:[{speaker:'manager',content:openingPrice}]}))[0].content;
  assert.match(first,/ответь по существу сразу/);
  assert.ok(first.includes('"price_rub":'),'a direct first purchase-price question gets verified reference prices');
  const currentTires=(await call({message:'На какой марке шин сейчас ездите?',transcript:[]}))[0].content;
  assert.match(currentTires,/сразу назови бренд/);
  assert.match(currentTires,/позицию учебного автопарка: [^.;]+/);
  const pricingHistory=[{speaker:'manager',content:openingPrice},{speaker:'client',content:'Покажите сначала своё предложение.'}];
- const compared=(await call({message:'Сколько платите за RoadX HD780 315/70?',transcript:pricingHistory}))[0].content;
+ const compared=(await call({scenario:commercial,message:'Сколько платите за RoadX HD780 315/70?',transcript:pricingHistory}))[0].content;
  const prices=JSON.parse(compared.split('КОНЕЦ СПРАВОЧНИКА.')[0].trim().split('\n').at(-1));
  assert.ok(prices.length>0&&prices.every(row=>row.name.includes('315/70')));
  assert.ok(prices.some(row=>row.name.includes('RoadX HD780')&&row.price_rub===31500));
- const unavailable=(await call({message:'Сколько платите за 999/99 R22.5?',transcript:pricingHistory}))[0].content;
+ const unavailable=(await call({scenario:commercial,message:'Сколько платите за 999/99 R22.5?',transcript:pricingHistory}))[0].content;
  assert.ok(!unavailable.includes('"price_rub":'),'another size must never supply a substitute price');
  const supplier={console};vm.createContext(supplier);vm.runInContext(compile('supabase/functions/_shared/supplier-behavior.ts'),supplier);
  let previous=[];
@@ -76,6 +79,6 @@ async function call(extra={}){
  const one=live.buildColdCallBehavior(technician,()=>0),again=live.buildColdCallBehavior(technician,()=>0.99);
  assert.equal(one.instructions,again.instructions,'Reconnect retains role, contact and outcome rules');
  assert.ok(one.instructions.includes('оплату согласует другой сотрудник'));
- assert.ok(one.instructions.includes(prompt.slice(prompt.indexOf('ПРАВИЛА ИСХОДА РАЗГОВОРА')).trim()),'Voice and text share exactly the same outcome contract');
+ assert.ok(one.instructions.includes(prompt.slice(prompt.indexOf('ПРАВИЛА ИСХОДА РАЗГОВОРА'),prompt.indexOf('Динамика беседы.')).trim()),'Voice and text share exactly the same outcome contract');
  console.log('PASS: actual text handler receives outcome contract and transcript; opening/mentor/supplier boundaries; voice authority, fixed contact and reconnect continuity. Provider responses are mocked; model decisions are not asserted.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

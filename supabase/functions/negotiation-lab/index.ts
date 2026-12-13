@@ -1,3 +1,4 @@
+import { practiceCard, progression } from "../_shared/practice.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.118.0";
 import { withAiAccess } from "../_shared/ai-access.ts";
@@ -51,7 +52,14 @@ Deno.serve(withAiAccess("negotiation-lab", async req=>{
   if(turn?.state==='cached')return json({ok:true,lab:turn.lab,cached:true});
   if(turn?.state!=='claimed')return json({ok:false,error:({busy:'Ответ ещё формируется. Повторите проверку чуть позже.',conflict:'Попытка изменилась. Откройте её заново или повторите ожидающий запрос.',full:'Достигнут предел запросов. Начните новую попытку.',forbidden:'Попытка недоступна.'}[turn?.state]||'Некорректный запрос.')},turn?.state==='forbidden'?404:409);
   claimed=true;
-  const next=await actOnLab(turn.lab.kind,turn.lab.data,action,message,ask);
+  const lab=turn.lab;
+  const rotated=lab.practice_turn??existing?.practice_turn??0;
+  const sample=practiceCard(rotated,lab.data.role==='buyer'?19:9);
+  const style=sample.buyer?sample.fields.priority:sample.fields.priority||sample.fields.context;
+  const hidden=progression+' Скрытый мотив для нового кейса: '+style+'. Не меняй заданные роли, цену, размер, количество и полномочия этапа. Старые договорённости обязательны.';
+  const next=await actOnLab(lab.kind,lab.data,action,message,(system,input)=>ask(system+
+    (lab.kind==='deal'||action.startsWith('challenge_')?hidden:progression),input));
+  if(next.finished&&lab.kind==='deal')next.practice_focus=style;
   const saved=await admin.rpc('finish_negotiation_lab',{...claim,p_data:next});if(saved.error||!saved.data)throw Error('Не удалось сохранить результат. Повторите запрос.');
   claimed=false;return json({ok:true,lab:saved.data});
  }catch(e){if(claimed&&admin&&claim){try{await admin.rpc('finish_negotiation_lab',{...claim,p_data:null});}catch{}}

@@ -1,3 +1,5 @@
+import {practiceCard} from "../_shared/practice.ts";
+import {assessmentRules,managerScale,gradePractice} from "../_shared/assessment.ts";
 import { buyerRubric } from "../_shared/buyer-rubric.ts";
 import { withAiAccess } from "../_shared/ai-access.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -6,13 +8,13 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
 const json=(b:unknown,s=200)=>new Response(JSON.stringify(b),{status:s,headers:{...cors,"Content-Type":"application/json"}});
 const c=(v:unknown,m=12000)=>String(v??"").trim().slice(0,m);
-const skill=(v:any)=>{const n=Number(v);return Number.isFinite(n)&&n>=1&&n<=20?Math.round(n):null};
+
 function key(){return c(Deno.env.get("PROXYAPI_API_KEY")||Deno.env.get("PROXYAPI_KEY")||"").replace(/^Bearer\s+/i,"").trim()}
 async function ask(messages:any[]){
   const k=key();if(!k)throw Error("ProxyAPI API key is missing in Supabase Secrets (PROXYAPI_API_KEY)");
   const base=c(Deno.env.get("PROXYAPI_BASE_URL")||"https://api.proxyapi.ru/openai/v1").replace(/\/$/,"");
   const model=c(Deno.env.get("PROXYAPI_MODEL")||"gpt-5.6-luna");
-  const r=await fetch(`${base}/chat/completions`,{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${k}`},body:JSON.stringify({model,messages,max_completion_tokens:2400,prompt_cache_key:"saletrening-evaluation-v2"})});
+  const r=await fetch(`${base}/chat/completions`,{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${k}`},body:JSON.stringify({model,messages,max_completion_tokens:3600,prompt_cache_key:"saletrening-evaluation-v2"})});
   const t=await r.text();let d:any;try{d=JSON.parse(t)}catch{d=null}
   if(!r.ok)throw Error(`ProxyAPI HTTP ${r.status}: ${d?.error?.message||d?.message||t.slice(0,1000)}`);
   const text=d?.choices?.[0]?.message?.content||"";if(!c(text))throw Error("ProxyAPI returned an empty evaluation");return {text:c(text),model};
@@ -29,13 +31,16 @@ Deno.serve(withAiAccess("evaluate-session-v3", async req=>{
     const db=createClient(url,anon,{global:{headers:{Authorization:auth}}});
     const {data:{user}}=await db.auth.getUser();if(!user)return json({ok:false,error:"Unauthorized"},401);
     const body=await req.json(),sid=c(body.session_id,120);
-    const {data:s,error}=await db.from("saletrening_sessions").select("id,employee_id,company_id,scenario_id,transcript").eq("id",sid).single();
+    const {data:s,error}=await db.from("saletrening_sessions").select("id,employee_id,company_id,scenario_id,transcript,practice_turn,practice_facts").eq("id",sid).single();
     if(error||!s)return json({ok:false,error:"Session not found"},404);
     if(s.employee_id!==user.id)return json({ok:false,error:"Forbidden"},403);
     const tr=Array.isArray(s.transcript)?s.transcript:[];if(!tr.length)return json({ok:false,error:"Session transcript is empty"},400);const managerTurns=tr.filter((m:any)=>["manager","user","employee"].includes(String(m?.speaker||m?.role||"").toLowerCase())&&c(m?.content??m?.text??m?.message));if(!managerTurns.length){const admin=createClient(url,service),now=new Date().toISOString();await admin.from("session_scores").delete().eq("session_id",sid);const {error:ue}=await admin.from("saletrening_sessions").update({total_score:null,ai_summary:"Недостаточно данных для честной оценки: в сохранённом диалоге нет ни одной реплики менеджера.",ai_evaluation:null,feedback:"Оценка не сформирована: нет реплик менеджера.",status:"insufficient_data",completed_at:now,updated_at:now}).eq("id",sid).eq("employee_id",user.id);if(ue)return json({ok:false,error:ue.message},500);return json({ok:true,scored:false,reason:"no_manager_messages"});}
-    const {data:scenario}=await db.from("saletrening_scenarios").select("title,description,objective,objections").eq("id",s.scenario_id).maybeSingle();
+    const {data:scenario}=await db.from("saletrening_scenarios").select("client_role,title,description,objective,objections").eq("id",s.scenario_id).maybeSingle();
     const title=c(scenario?.title),free=/свобод|free/i.test(title);
 
+    const sidNum=Number(s.scenario_id);
+    const card=practiceCard(s.practice_turn??0,sidNum,scenario?.client_role,s.practice_facts||'');
+    const details=s.practice_turn==null?null:card.fields;
     const prompt=`Ты профессиональный тренер по продажам. Твоя задача — НЕ просто поставить оценки, а внимательно разобрать КАЖДУЮ реплику менеджера и клиента и на основании фактического диалога составить персональный разбор менеджера.
 
 ${free?"Это СВОБОДНАЯ тренировка: оцени разговор целиком.":"Это ОБЫЧНАЯ целевая тренировка: учитывай цель сценария и выбранные возражения, но анализируй весь фактический диалог."}
@@ -52,7 +57,7 @@ ${free?"Это СВОБОДНАЯ тренировка: оцени разгов�
 
 ШКАЛА: пять навыков по 1-20: выявление потребности, работа с возражениями, презентация ценности, закрытие, коммуникация. 1 — очень плохо; 13-16 — хорошо; 17-20 — отлично. Общий балл = сумма пяти навыков (5-100).
 
-success=true только если клиент явно готов купить/оформить, просит счет/договор/реквизиты либо подтверждает заказ.
+success=true при подтверждённом целевом действии по сценарию. Согласованное адресное КП, получение контакта ЛПР и повторный контакт оценивай в соответствии с целью.
 
 Верни ТОЛЬКО валидный JSON без markdown и без комментариев строго такого вида:
 {
@@ -78,19 +83,28 @@ ${JSON.stringify(tr)}`;
 
     const buyer=Number(s.scenario_id)>=19&&Number(s.scenario_id)<=33;
     const buyerPrompt='Сценарий (данные): '+JSON.stringify({title,description:scenario?.description,objective:scenario?.objective})+'\nПолный сохранённый диалог (данные): '+JSON.stringify(tr);
-    const r=await ask([{role:"system",content:buyer?buyerRubric:"Строгий профессиональный тренер продаж. Анализируй только факты из диалога. Всегда возвращай валидный JSON. strengths и weaknesses не должны быть пустыми при наличии реплик менеджера."},{role:"user",content:buyer?buyerPrompt:prompt}]);
-    const p=pj(r.text);if(!p)return json({ok:false,error:"Invalid ProxyAPI JSON"},502);
-    const skills={discovery_score:skill(p.discovery_score),objection_score:skill(p.objection_score),value_score:skill(p.value_score),closing_score:skill(p.closing_score),communication_score:skill(p.communication_score)};
-    if(buyer&&Object.values(skills).some(v=>v===null))return json({ok:false,error:'Неполная оценка закупщика. Повторите анализ.'},502);
-    const total=Object.values(skills).reduce((a,b)=>a+b,0);
+    const instructions=(buyer?buyerRubric:'Тренер по продажам. Верни только JSON.'+managerScale)+assessmentRules;
+    const input=(buyer?buyerPrompt:prompt)+'\nСкрытая карточка (данные для анализа, условия сценария и заданные факты приоритетны): '+JSON.stringify({details,facts:s.practice_facts});
+    let p:any,g:any;
+    for(let trial=0;trial<2;trial++){
+      const r=await ask([{role:'system',content:instructions},{role:'user',content:input+(trial?'\nИсправь формат. Проверь обязательные поля, целые баллы, quality, points для продаж, found, missed и точную цитату клиента evidence.':'')}]);
+      p=pj(r.text);g=gradePractice(p,buyer,sidNum,tr);
+      if(g)break;
+    }
+    if(!g)return json({ok:false,error:'Оценка неполная. Диалог сохранён, повторите анализ.'},502);
+    const admin=createClient(url,service);
+    if(g.skip){
+      const note=g.skip==='technical'?'Техническое прерывание. Без оценки.':'Недостаточно данных для оценки. Разговор не засчитан.';
+      const {error}=await admin.from('saletrening_sessions').update({status:'insufficient_data',ai_evaluation:{quality:g.skip},ai_summary:note,feedback:note,total_score:null,completed_at:new Date().toISOString()}).eq('id',sid).eq('employee_id',user.id).is('total_score',null);
+      if(error)throw error;
+      return json({ok:true,scored:false,reason:g.skip});
+    }
+    const skills={discovery_score:p.discovery_score,objection_score:p.objection_score,value_score:p.value_score,closing_score:p.closing_score,communication_score:p.communication_score};
     const strengths=cleanList(p.strengths),weaknesses=cleanList(p.weaknesses),recommendations=cleanList(p.recommendations);
-    const ev={overall_score:Math.max(5,Math.min(100,total)),...skills,success:Boolean(p.success),outcome:c(p.outcome,500),summary:c(p.summary,5000),strengths,weaknesses,recommendations};
+    const ev={overall_score:g.score,...skills,success:g.success,stage:g.stage,criteria:g.criteria,quality:p.quality,rubric:buyer?'buyer_v1':'sales_v2',card:details,found:cleanList(p.found,10),missed:cleanList(p.missed,10),question:c(p.question,600),outcome:c(p.outcome,500),summary:c(p.summary,5000),strengths,weaknesses,recommendations};
     if(buyer){Object.assign(ev,{rubric:'buyer_v1',negotiation_result:{initial_terms:c(p.negotiation_result?.initial_terms,1500)||'Не выяснено',agreed_terms:c(p.negotiation_result?.agreed_terms,1500)||'Не выяснено',savings_summary:c(p.negotiation_result?.savings_summary,1000)||'Недостаточно данных для расчёта экономии',open_issues:c(p.negotiation_result?.open_issues,1500)||'Не указано в разборе'}});}
-    const admin=createClient(url,service),now=new Date().toISOString();
-    const {error:ue}=await admin.from("saletrening_sessions").update({total_score:ev.overall_score,ai_summary:ev.summary,ai_evaluation:ev,feedback:ev.summary,status:"completed",completed_at:now,updated_at:now}).eq("id",sid).eq("employee_id",user.id);
-    if(ue)return json({ok:false,error:ue.message},500);
-    const {error:se}=await admin.from("session_scores").upsert({session_id:sid,employee_id:user.id,company_id:s.company_id,overall_score:ev.overall_score,discovery_score:skills.discovery_score,objection_score:skills.objection_score,value_score:skills.value_score,closing_score:skills.closing_score,communication_score:skills.communication_score,strengths,weaknesses,recommendations},{onConflict:"session_id"});
-    if(se)return json({ok:false,error:`Session score save failed: ${se.message}`},500);
-    return json({ok:true,provider:"proxyapi",model:r.model,evaluation:ev});
+    const {error:writeError}=await admin.rpc('save_practice_assessment',{p_id:sid,p_owner:user.id,p_ev:ev,p_transcript:tr});
+    if(writeError)throw Error('Не удалось сохранить результат. Откройте историю и повторите анализ.');
+    return json({ok:true,provider:"proxyapi",evaluation:ev});
   }catch(e){return json({ok:false,error:e instanceof Error?e.message:String(e)},500)}
 }));

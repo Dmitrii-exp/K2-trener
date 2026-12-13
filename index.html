@@ -125,7 +125,7 @@ async function finishTraining(){
     if(hasTrainingConversation(transcript)){
       try{
         const result=await requestTrainingEvaluation(sessionId);
-        message=result.scored===false?"Недостаточно данных для оценки.":"AI-анализ завершён";
+        message=result.reason==="technical"?"Техническое прерывание. Без оценки.":result.scored===false?"Недостаточно данных для оценки.":"AI-анализ завершён";
       }catch(error){
         console.error("Training evaluation:",error);
         message="Диалог сохранён. Оценка не сформирована. Её можно запросить в отчёте тренировки.";
@@ -672,8 +672,8 @@ async function launchAssignedTraining(id){
 </script><script defer src="/cold-call-filters.js?v=restore-20260831"></script>
 <script src="/personal-notes.js?v=20261031-notes-1"></script>
 <script src="/mentor-chat.js?v=20261031-files-1"></script>
-<script src="/negotiation-lab.js?v=20261104-skill-1"></script>
-<script src="/manager-history.js?v=20261127-evaluation"></script>
+<script src="/negotiation-lab.js?v=20261213-practice-1"></script>
+<script src="/manager-history.js?v=20261213-practice-1"></script>
 <script>
 (function(){
   'use strict';
@@ -723,7 +723,7 @@ async function launchAssignedTraining(id){
   else startApp();
 })();
 </script>
-<script src="/cold-call-voice-v5.js?v=20261105-scenario"></script>
+<script src="/cold-call-voice-v5.js?v=20261213-practice-1"></script>
 <script src="/training-runtime-fix.js?v=20261127-text-finish"></script>
 <script src="/company-invitations.js?v=20261016-private"></script>
 <script src="/company-top.js?v=20261028-mobile-1"></script>

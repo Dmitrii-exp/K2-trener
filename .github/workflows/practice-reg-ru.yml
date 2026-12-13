@@ -1,0 +1,48 @@
+name: Practice release to REG.RU
+on:
+  push:
+    branches: [release/reg-ru-training-20261213]
+    paths:
+      - '.github/workflows/practice-reg-ru.yml'
+      - 'scripts/release_practice.py'
+      - 'manager-history.js'
+      - 'cold-call-voice-v5.js'
+      - 'negotiation-lab.js'
+      - 'index.html'
+permissions:
+  contents: read
+concurrency:
+  group: saletrener-deploy
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check training
+        run: |
+          node --check manager-history.js
+          node --check cold-call-voice-v5.js
+          node --check negotiation-lab.js
+          node scripts/test-client-outcomes.cjs
+          node scripts/test-negotiation-lab.cjs
+          node scripts/test-practice.mjs
+      - name: Save four current assets
+        run: python scripts/release_practice.py backup
+        env: &ftp
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          REG_FTP_PASSWORD: ${{ secrets.REG_FTP_PASSWORD }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reg-ru-before-practice-${{ github.run_id }}
+          path: release-backup/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Verify baseline, publish to REG.RU and verify public checksums
+        run: python scripts/release_practice.py deploy
+        env: *ftp
