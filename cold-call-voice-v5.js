@@ -9,7 +9,7 @@
   // голосового помощника voices documented by OpenAI. Gender labels are explicit in the UI;
   // keep the technical API names here so the selected voice is passed unchanged.
   const LIVE_VOICES = ['meridian','stone','ripple','vesper','cinder','beacon','willow','quartz','gleam','delta'];
-  const LIVE_VOICE = 'meridian';
+  const LIVE_VOICE = 'auto';
   let livePc = null, liveDc = null, liveAudio = null, liveSessionId = null;
   let launching = false;
   let liveManagerRecorder = null, liveClientRecorder = null;
@@ -224,13 +224,14 @@
       };
       const history=(state.messages||[]).map(m=>({type:'message',role:m.speaker==='manager'?'user':'assistant',content:[{type:m.speaker==='manager'?'input_text':'output_text',text:String(m.content||'') }]})).filter(x=>x.content[0].text);
       const offer=await pc.createOffer(); await pc.setLocalDescription(offer);
-      const answerResp=await fetch(PROJECT+'/gpt-live-session',{method:'POST',headers:await authHeaders(true),body:JSON.stringify({session_id:state.session.id,sdp:offer.sdp,session:{voice:(LIVE_VOICES.includes(coldCall?.liveVoice)?coldCall.liveVoice:LIVE_VOICE),client_context:clientContext,input:history}}),cache:'no-store'});
+      const answerResp=await fetch(PROJECT+'/gpt-live-session',{method:'POST',headers:await authHeaders(true),body:JSON.stringify({session_id:state.session.id,sdp:offer.sdp,session:{voice:state.session.resolvedLiveVoice||(LIVE_VOICES.includes(coldCall?.liveVoice)?coldCall.liveVoice:LIVE_VOICE),client_context:clientContext,input:history}}),cache:'no-store'});
       const raw=await answerResp.text(); let j={}; try{j=raw?JSON.parse(raw):{}}catch{}
       if(!answerResp.ok||!j.ok){
         const detail=j.detail?.error?.message||j.detail?.message||j.detail?.error||'';
         throw new Error(j.error+(detail?': '+detail:'')||raw||('голосового помощника HTTP '+answerResp.status));
       }
       if(!j.transport?.sdp)throw new Error('голосового помощника не вернул SDP answer');
+      if(state.session && LIVE_VOICES.includes(j.voice)) state.session.resolvedLiveVoice=j.voice;
       if(j.persona?.id&&state.session){state.session.clientPersonaId=j.persona.id;rememberPersona(j.persona.id);}
       liveSessionId=j.session?.id||null; await pc.setRemoteDescription({type:'answer',sdp:j.transport.sdp});
       dc.onopen=()=>{setStatus('Продвинутый звонок подключён. Вы говорите первым.');updateUI()};
