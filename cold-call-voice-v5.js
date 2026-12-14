@@ -95,12 +95,14 @@
   }
 
   async function closeLive(){
+    const closing=livePc;
     try{
       if(liveDc?.readyState==='open'){
         liveDc.send(JSON.stringify({type:'session.close'}));
         await new Promise(resolve=>setTimeout(resolve,350));
       }
     }catch(e){console.warn('[SaleTrening] голосового помощника close',e)}
+    if(livePc!==closing)return;
     try{liveDc?.close()}catch{}
     try{livePc?.close()}catch{}
     try{liveAudio?.pause()}catch{}
@@ -188,16 +190,58 @@
     if(typeof id!=='string'||!/^(?:cc2-\d+-\d+-\d+|sp1-[0-5]-[0-5])$/.test(id))return;
     try{const recent=readPersonaHistory().filter(x=>x!==id);localStorage.setItem('st.cold.personas.v2:'+state.user.id,JSON.stringify([...recent,id].slice(-20)))}catch{}
   }
+  function isTransfer(text){
+    return /(?:^|[.!?…,]\s*)сейчас (?:соединяю|соединю|переключаю|перевожу) вас с закупщиком[.!…\s]*$/iu.test(String(text).trim());
+  }
+
+  function ringTransfer(){
+    try{
+      if(!audioCtx||audioCtx.state!=='running')return;
+      const tone=audioCtx.createOscillator(), gain=audioCtx.createGain();
+      tone.frequency.value=425;
+      tone.connect(gain);gain.connect(audioCtx.destination);
+      const now=audioCtx.currentTime;
+      gain.gain.setValueAtTime(0,now);
+      gain.gain.linearRampToValueAtTime(0.055,now+.025);
+      gain.gain.setValueAtTime(0.055,now+.55);
+      gain.gain.linearRampToValueAtTime(0,now+.6);
+      tone.start();tone.stop(now+.61);
+    }catch{}
+  }
+
+  async function switchToProcurement(session){
+    if(!callOpen||!livePc||processing||session!==state.session||session.transfer||session.liveStage!=='first')return;
+    processing=true;
+    session.transfer={firstVoice:session.resolvedLiveVoice,offset:state.messages.length};
+    setStatus('Переводим звонок в отдел закупок…');
+    liveDc.onmessage=null;
+    livePc.onconnectionstatechange=null;
+    try{liveClientRecorder?.stop()}catch{}
+    liveClientRecorder=null;liveClientStopPromise=null;liveClientChunks=[];
+    ringTransfer();
+    await closeLive();
+    if(!callOpen||state.session!==session)return;
+    processing=false;
+    await startAdvancedLiveConversation();
+  }
+
   async function startAdvancedLiveConversation(){
     if(!callOpen||processing||livePc)return;
+    const active=state.session;
+    const transfer=active.transfer;
+    let pc;
     try{
       if(!navigator.mediaDevices?.getUserMedia)throw new Error('Браузер не поддерживает микрофон');
-      const pc=new RTCPeerConnection(); livePc=pc;
+      pc=new RTCPeerConnection(); livePc=pc;
+      if([4,34].includes(Number(active.scenario?.id)) && !transfer){
+        try{const Ctx=window.AudioContext||window.webkitAudioContext;if(Ctx){audioCtx=audioCtx||new Ctx();audioCtx.resume().catch(()=>{})}}catch{}
+      }
       const dc=pc.createDataChannel('oai-events'); liveDc=dc;
-      dc.onmessage=e=>handleLiveEvent(e.data);
+      dc.onmessage=e=>{if(pc===livePc&&callOpen)handleLiveEvent(e.data)};
       dc.onerror=e=>console.error('[SaleTrening] голосового помощника data channel',e);
       liveAudio=new Audio(); liveAudio.autoplay=true; liveAudio.playsInline=true;
       pc.ontrack=e=>{
+        if(pc!==livePc||!callOpen)return;
         const track=e.streams?.[0];
         if(track){
           liveAudio.srcObject=track;
@@ -205,9 +249,10 @@
           if(!liveClientRecorder)startLiveRecorder('client',e.streams[0]);
         }
       };
-      const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+      const mic=stream?.active?stream:await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+      if(!callOpen||pc!==livePc){mic.getTracks().forEach(t=>t.stop());return}
       mic.getTracks().forEach(t=>pc.addTrack(t,mic)); stream=mic;
-      startLiveRecorder('manager',mic);
+      if(!liveManagerRecorder)startLiveRecorder('manager',mic);
       const character=coldCall?.character||'Уверенный';
       const facts=coldCall?.facts||'';
       const difficulty=coldCall?.difficulty||'Средний';
@@ -222,26 +267,36 @@
         recent_persona_ids:readPersonaHistory(),
         persona_id:state.session?.clientPersonaId||null
       };
-      const history=(state.messages||[]).map(m=>({type:'message',role:m.speaker==='manager'?'user':'assistant',content:[{type:m.speaker==='manager'?'input_text':'output_text',text:String(m.content||'') }]})).filter(x=>x.content[0].text);
+      const history=(state.messages||[]).slice(transfer?.offset||0).map(m=>({type:'message',role:m.speaker==='manager'?'user':'assistant',content:[{type:m.speaker==='manager'?'input_text':'output_text',text:String(m.content||'') }]})).filter(x=>x.content[0].text);
       const offer=await pc.createOffer(); await pc.setLocalDescription(offer);
-      const answerResp=await fetch(PROJECT+'/gpt-live-session',{method:'POST',headers:await authHeaders(true),body:JSON.stringify({session_id:state.session.id,sdp:offer.sdp,session:{voice:state.session.resolvedLiveVoice||(LIVE_VOICES.includes(coldCall?.liveVoice)?coldCall.liveVoice:LIVE_VOICE),client_context:clientContext,input:history}}),cache:'no-store'});
+      if(!callOpen||pc!==livePc)return;
+      if(transfer){
+        await save();
+        if(!callOpen||pc!==livePc)return;
+      }
+      const answerResp=await fetch(PROJECT+'/gpt-live-session',{method:'POST',headers:await authHeaders(true),body:JSON.stringify({session_id:active.id,sdp:offer.sdp,session:{supports_transfer:true,transfer:!!transfer,voice:transfer?.firstVoice||active.resolvedLiveVoice||(LIVE_VOICES.includes(coldCall?.liveVoice)?coldCall.liveVoice:LIVE_VOICE),client_context:clientContext,input:history}}),cache:'no-store'});
       const raw=await answerResp.text(); let j={}; try{j=raw?JSON.parse(raw):{}}catch{}
+      if(!callOpen||pc!==livePc)return;
       if(!answerResp.ok||!j.ok){
         const detail=j.detail?.error?.message||j.detail?.message||j.detail?.error||'';
         throw new Error(j.error+(detail?': '+detail:'')||raw||('голосового помощника HTTP '+answerResp.status));
       }
       if(!j.transport?.sdp)throw new Error('голосового помощника не вернул SDP answer');
+      if(transfer && j.stage!=='procurement')throw Error('Перевод не подтверждён');
+      active.liveStage=j.stage;
       if(state.session && LIVE_VOICES.includes(j.voice)) state.session.resolvedLiveVoice=j.voice;
       if(j.persona?.id&&state.session){state.session.clientPersonaId=j.persona.id;rememberPersona(j.persona.id);}
-      liveSessionId=j.session?.id||null; await pc.setRemoteDescription({type:'answer',sdp:j.transport.sdp});
-      dc.onopen=()=>{setStatus('Продвинутый звонок подключён. Вы говорите первым.');updateUI()};
+      liveSessionId=j.session?.id||null;
+      dc.onopen=()=>{if(pc!==livePc)return;setStatus(transfer?'На линии закупщик. Поздоровайтесь.':'Продвинутый звонок подключён. Вы говорите первым.');updateUI()};
       pc.onconnectionstatechange=()=>{const s=pc.connectionState;if(s==='failed'||s==='disconnected'){setStatus('Соединение продвинутого звонка прервано.');if(typeof toast==='function')toast('голосового помощника: соединение прервано')}};
-      setStatus('Подключаю продвинутый звонок…'); updateUI();
+      setStatus(transfer?'Соединяем с закупщиком…':'Подключаю продвинутый звонок…'); updateUI();
+      await pc.setRemoteDescription({type:'answer',sdp:j.transport.sdp});
     }catch(e){
+      if(!callOpen||active!==state.session||(pc&&pc!==livePc))return;
       console.error('[SaleTrening] голосового помощника start',e);
       try{stream?.getTracks().forEach(t=>t.stop())}catch{} stream=null;
       try{liveDc?.close()}catch{} try{livePc?.close()}catch{} liveDc=null;livePc=null;liveAudio=null;
-      setStatus('Ошибка продвинутого звонка: '+e.message); if(typeof toast==='function')toast('голосового помощника: '+e.message);
+      updateUI();setStatus((transfer?'Нажмите микрофон для повторного соединения с закупщиком. ':'Ошибка продвинутого звонка: ')+e.message); if(typeof toast==='function')toast('голосового помощника: '+e.message);
     }
   }
 
@@ -277,18 +332,24 @@
     const old=liveOutputTimers.get(key); if(old)clearTimeout(old);
     liveOutputTimers.set(key,setTimeout(async()=>{
       const final=String(liveOutputBuffers.get(key)||'').replace(/\\s+/g,' ').trim();
-      if(final){
-        addMessage('client',final);
-        try{await save()}catch(e){console.warn('[SaleTrening] голосового помощника save client',e)}
-      }
       liveOutputBuffers.delete(key);liveOutputTimers.delete(key);
+      if(!final)return;
+      const current=state.session;
+      if(current?.liveStage==='first' && liveInputBuffers.size)flushLiveTranscriptBuffers();
+      addMessage('client',final);
+      if(current?.liveStage==='first' && isTransfer(state.messages.at(-1)?.content)
+          && state.messages.some(m=>m.speaker==='manager')){
+        await switchToProcurement(current);
+      }else{
+        try{await save()}catch(e){console.warn('[SaleTrening] save client',e)}
+      }
     },900));
   }
 
   function handleLiveEvent(raw){
     let e;try{e=typeof raw==='string'?JSON.parse(raw):raw}catch{return}
     const type=String(e?.type||'');
-    if(type==='session.started'||type==='session.updated'){setStatus('Продвинутый звонок активен. Говорите.');return}
+    if(type==='session.started'||type==='session.updated'){setStatus(state.session?.transfer?'На линии закупщик. Поздоровайтесь.':'Продвинутый звонок активен. Говорите.');return}
     if(type==='session.input_transcript.delta'||type==='conversation.item.input_audio_transcription.delta'||type==='input_transcript.delta'){
       const id=e.item_id||e.segment_id||'input';
       liveInputBuffers.set(id,(liveInputBuffers.get(id)||'')+String(e.delta||e.text||''));
@@ -318,7 +379,10 @@
     if(type==='session.output_transcript.completed'||type==='response.output_audio_transcript.done'||type==='output_transcript.done'){
       const id=e.item_id||e.response_id||e.segment_id||'output';
       const text=String(e.transcript||e.text||'').trim();
-      if(text)addLiveOutput(id,text);
+      if(text){
+        if(state.session?.liveStage)liveOutputBuffers.delete(id);
+        addLiveOutput(id,text);
+      }
       return;
     }
     if(type==='error'){console.error('[SaleTrening] голосового помощника event error',e);const msg=e.error?.message||e.message||'Ошибка голосового помощника';setStatus('Ошибка голосового помощника: '+msg);if(typeof toast==='function')toast('голосового помощника: '+msg)}
@@ -352,12 +416,15 @@
     const last=state.messages[state.messages.length-1];
     // голосового помощника may emit several transcript chunks for one speaker. Merge
     // consecutive chunks into one bubble so the dialogue stays readable.
-    if(last?.speaker===speaker){
+    if(last?.speaker===speaker && !(speaker==='client' && state.session?.transfer?.offset===state.messages.length)){
       const separator=/[\\s([«„—-]$/.test(String(last.content||''))||/^[,.;:!?…»”'")\\]]/.test(value)?'':' ';
       last.content=String(last.content||'').trimEnd()+separator+value;
       return;
     }
-    state.messages.push({speaker,content:value});
+    const stage=state.session?.liveStage;
+    if(speaker==='client' && (stage==='first'||stage==='procurement')){
+      state.messages.push({speaker,content:value,contact:stage});
+    }else state.messages.push({speaker,content:value});
   }
   async function save(){if(typeof saveSession==='function')await saveSession();}
   function pickMime(){for(const m of ['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus']){try{if(MediaRecorder.isTypeSupported?.(m))return m}catch{}}return '';}
