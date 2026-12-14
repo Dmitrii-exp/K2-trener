@@ -22,7 +22,7 @@ globalThis.fetch=async (url,opts)=>{
  assert.equal(url,'https://api.openai.com/v1/live/sessions');
  const req=JSON.parse(opts.body).session;
  requests.push(req);
- if(failVoice&&req.audio.output.voice.id)return Response.json({error:{code:'voice_not_found'}},{status:404});
+ if(failVoice&&req.audio.output.voice.id==='voice_6b1fa895577081919d56665d525c9834')return Response.json({error:{code:'voice_not_found'}},{status:404});
  return Response.json({session:{id:'mock'},transport:{sdp:'mock'}});
 };
 await import('../supabase/functions/gpt-live-session/index.ts');
@@ -64,17 +64,23 @@ for(const mode of ["fallback","normal","hangup","retry"]){
    assert(interrupted);assert.equal(requests.length,1);assert.equal(state.session.liveStage,'first');
    await context.window.retry();
  }
- assert.equal(pcs.length,mode==='retry'?3:2);assert(pcs[0].closed);assert.equal(requests[0].audio.output.voice,'gleam');
+ assert.equal(pcs.length,mode==='retry'?3:2);assert(pcs[0].closed);assert.equal(requests[0].audio.output.voice.id,'voice_6b1efcd0cea08191ab2c5cbb04a016cf');
  assert.match(requests[0].instructions,/Сейчас соединяю/);
+ if(failVoice){
+   assert.equal(requests.length,2);
+   assert.equal(state.session.liveStage,'first');
+   failVoice=false;
+   await context.window.retry();
+ }
  assert.equal(state.session.liveStage,'procurement');assert.equal(context.window.clock(),42);
- assert.equal(state.session.resolvedLiveVoice,failVoice?'willow':'yulia');
+ assert.equal(state.session.resolvedLiveVoice,'yulia');
  assert.deepEqual(requests.at(-1).input,[]);assert.match(requests.at(-1).instructions,/другой сотрудник/);
  assert(!requests.at(-1).instructions.includes(manager.content));
  emit('output','Отдел закупок.');await wait();assert.equal(state.messages.length,5);
  assert.equal(state.messages[4].contact,'procurement');assert.equal(state.messages[3].contact,'first');
  context.window.stop();
 }
-console.log('PASS browser + handler, both scenarios, refusals, transcript, voice fallback, single session and clock (simulated WebRTC and APIs)');
+console.log('PASS browser + handler, both scenarios, refusals, transcript, no unapproved voice fallback, single session and clock (simulated WebRTC and APIs)');
 
 // Run the actual third-stage flow including the server role check, transfer history and grade.
 {
@@ -110,7 +116,7 @@ console.log('PASS browser + handler, both scenarios, refusals, transcript, voice
  assert.equal(pcs.length,2);
  await pair('Подтверждаю 336 000 за 12 шин.','Сейчас соединяю вас с финансовым директором.');
  assert.equal(pcs.length,3);assert.equal(state.session.liveStage,'finance');
- assert.equal(requests[0].audio.output.voice,'stone');assert.equal(requests[1].audio.output.voice.id,'voice_6b1fa895577081919d56665d525c9834');
+ assert.equal(requests[0].audio.output.voice.id,'voice_6b1efcd0cea08191ab2c5cbb04a016cf');assert.equal(requests[1].audio.output.voice.id,'voice_6b1fa895577081919d56665d525c9834');
  assert.equal(requests[2].audio.output.voice.id,'voice_6b1fabc3861081918990ae529b5863f7');
  assert.match(requests[1].instructions,/Тебя зовут Юлия/);
  assert.match(requests[2].instructions,/Тебя зовут Иван Васильевич/);

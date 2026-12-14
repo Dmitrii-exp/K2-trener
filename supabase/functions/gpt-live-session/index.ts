@@ -81,8 +81,8 @@ Deno.serve(withAiAccess("gpt-live-session", async (req: Request) => {
       : buildBuyerTireContext(clientContext, behavior.persona.id);
     const requested=liveVoice(card,session.voice);
     const voice = sale
-      ? stage==='finance'?'ivan':stage==='procurement'?'yulia':['ivan','yulia'].includes(requested)?'stone':requested
-      : second ? 'yulia' : requested;
+      ? stage==='finance'?'ivan':stage==='procurement'?'yulia':'alexander'
+      : second ? 'yulia' : stage==='first' && requested==='yulia' ? 'alexander' : requested;
     const roleRules=second?procurementRules:lessonPrompt(sid,card.i)+(stage==='first'&&session.supports_transfer===true?handoffRules:'');
     const instructions=sale
       ? salePrompt(sale,card,saved.practice_facts||'',clientContext.difficulty,clientContext.character)+voiceStyle(voice)
@@ -107,16 +107,7 @@ Deno.serve(withAiAccess("gpt-live-session", async (req: Request) => {
       },
       body: JSON.stringify({...payload,session:{...payload.session,model}})
     });
-    let {response:r,model} = await createLiveSession(send);
-    let resolved=voice;
-    if((voice==='ivan'||voice==='yulia') && [400,403,404].includes(r.status)){
-      const error=(await r.clone().json().catch(()=>null))?.error;
-      if(/voice/i.test([error?.param,error?.code,error?.message].join(' '))){
-        resolved=voice==='yulia'?(session.voice==='gleam'?'willow':'gleam'):(session.voice==='vesper'?'stone':'vesper');
-        payload.session.audio.output.voice=resolved;
-        r=await send(model);
-      }
-    }
+    const {response:r,model} = await createLiveSession(send);
     const raw = await r.text();
 
     if (!r.ok) {
@@ -137,7 +128,7 @@ Deno.serve(withAiAccess("gpt-live-session", async (req: Request) => {
       return json({ ok: false, error: "Invalid OpenAI response" }, 502);
     }
 
-    return json({ ok: true, model, voice:resolved, stage, session: data.session, transport: data.transport, persona: behavior.persona, behavior_version: "cc2", catalog: catalogContext.meta });
+    return json({ ok: true, model, voice, stage, session: data.session, transport: data.transport, persona: behavior.persona, behavior_version: "cc2", catalog: catalogContext.meta });
   } catch (e) {
     return json({
       ok: false,

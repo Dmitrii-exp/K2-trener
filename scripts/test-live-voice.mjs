@@ -1,23 +1,20 @@
 import assert from 'node:assert/strict';
 import {practiceCard} from '../supabase/functions/_shared/practice.ts';
 import {providerVoice,liveVoice,createLiveSession,voiceStyle} from '../supabase/functions/_shared/live-voice.ts';
-for (const [turn, expected] of ['willow','stone','gleam','stone','beacon','gleam'].entries())
-  assert.equal(liveVoice(practiceCard(turn,4),'auto'),expected);
-assert.equal(liveVoice(practiceCard(0,9),'auto'),'vesper');
-assert.equal(liveVoice(practiceCard(0,19),'auto'),'ripple');
-for(let id=1;id<=45;id++) for(let i=0;i<12;i++){
-  const card=practiceCard(i,id);
-  const v=liveVoice(card,'auto');
-  assert.equal(liveVoice(practiceCard(i,id),v),v);
-  assert.notEqual(v,'alexander');
-  assert.equal(liveVoice(card,'voice_untrusted'),v);
-  if(!['yulia','ivan'].includes(v))assert.equal(providerVoice(v),v);
-  for(const manual of ['alexander','ivan','yulia','meridian','stone','ripple','vesper','cinder','beacon','willow','quartz','gleam','delta'])
-    assert.equal(liveVoice(card,manual),manual);
+const allowed=['alexander','ivan','yulia'];
+assert.equal(liveVoice(practiceCard(0,48,'Механик'),'auto'),'alexander');
+assert.throws(()=>providerVoice('stone'));
+for(let id=1;id<=48;id++) for(let i=0;i<12;i++){
+ const card=practiceCard(i,id);
+ const v=liveVoice(card,'auto');
+ assert(allowed.includes(v));
+ assert.match(providerVoice(v).id,/^voice_/);
+ for(const old of ['stone','meridian','voice_untrusted'])assert.equal(liveVoice(card,old),v);
+ for(const manual of allowed)assert.equal(liveVoice(card,manual),manual);
 }
 assert.deepEqual(providerVoice('alexander'),{id:'voice_6b1efcd0cea08191ab2c5cbb04a016cf'});
 assert.match(voiceStyle('alexander'),/только по-русски/);
-assert.match(voiceStyle('delta'),/женском/);
+
 for(const [status,code,retry] of [[200,'',false],[404,'model_not_found',true],[403,'model_not_available',true],[400,'invalid_sdp',false],[429,'rate_limit',false],[500,'',false]]){
  const calls=[];
  const result=await createLiveSession(async model=>{

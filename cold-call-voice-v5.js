@@ -8,7 +8,7 @@
   let audio = null, audioCtx = null, recording = false, processing = false, callOpen = false, continuousMode = false;
   // голосового помощника voices documented by OpenAI. Gender labels are explicit in the UI;
   // keep the technical API names here so the selected voice is passed unchanged.
-  const LIVE_VOICES = ['alexander','ivan','yulia','meridian','stone','ripple','vesper','cinder','beacon','willow','quartz','gleam','delta'];
+  const LIVE_VOICES = ['alexander','ivan','yulia'];
   const LIVE_VOICE = 'auto';
   let livePc = null, liveDc = null, liveAudio = null, liveSessionId = null;
   let launching = false;
@@ -195,7 +195,7 @@
   }
 
   function stageLabel(stage){
-    return stage==='finance'?'3/3 · Иван Васильевич, финансовый директор':stage==='procurement'?'2/3 · Юлия, закупщик':'1/3 · Механик';
+    return stage==='finance'?'3/3 · Иван Васильевич, финансовый директор':stage==='procurement'?'2/3 · Юлия, закупщик':'1/3 · Александр, механик';
   }
 
   function nextContact(current){
@@ -741,7 +741,7 @@
         const x=$('st-cold-time');
         if(!x||!callOpen){clearInterval(timer);timer=null;return}
         const sec=Math.floor((Date.now()-startedAt)/1000);
-        if(sec>=600){clearInterval(timer);timer=null;setStatus('Лимит звонка — 10 минут. Завершаем и оцениваем тренировку.');finish();return;}
+        if(sec>=900){clearInterval(timer);timer=null;setStatus('Лимит звонка — 15 минут. Завершаем и оцениваем тренировку.');finish();return;}
         x.textContent=String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');
       },1000);
       if(coldCall?.advanced){
