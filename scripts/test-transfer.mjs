@@ -111,7 +111,7 @@ console.log('PASS browser + handler, both scenarios, refusals, transcript, voice
  await pair('Подтверждаю 336 000 за 12 шин.','Сейчас соединяю вас с финансовым директором.');
  assert.equal(pcs.length,3);assert.equal(state.session.liveStage,'finance');
  assert.equal(requests[0].audio.output.voice,'stone');assert.equal(requests[1].audio.output.voice.id,'voice_6b1fa895577081919d56665d525c9834');
- assert.equal(requests[2].audio.output.voice.id,'voice_6b1efcd0cea08191ab2c5cbb04a016cf');
+ assert.equal(requests[2].audio.output.voice.id,'voice_6b1fabc3861081918990ae529b5863f7');
  assert.match(requests[1].instructions,/Тебя зовут Юлия/);
  assert.match(requests[2].instructions,/Тебя зовут Иван Васильевич/);
  for(const item of ['индексом 164','модель X','Модель Y','28 000','30 000','НДС включён','7 дней','Майкоп','20 декабря','336 000','Механик','Закупщик'])assert.ok(requests[2].instructions.includes(item),item);

@@ -8,7 +8,7 @@
   let audio = null, audioCtx = null, recording = false, processing = false, callOpen = false, continuousMode = false;
   // голосового помощника voices documented by OpenAI. Gender labels are explicit in the UI;
   // keep the technical API names here so the selected voice is passed unchanged.
-  const LIVE_VOICES = ['ivan','yulia','meridian','stone','ripple','vesper','cinder','beacon','willow','quartz','gleam','delta'];
+  const LIVE_VOICES = ['alexander','ivan','yulia','meridian','stone','ripple','vesper','cinder','beacon','willow','quartz','gleam','delta'];
   const LIVE_VOICE = 'auto';
   let livePc = null, liveDc = null, liveAudio = null, liveSessionId = null;
   let launching = false;
