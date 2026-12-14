@@ -1,3 +1,4 @@
+import {saleId,saleProgress,saleRubric,saleGrade,saleNeed} from "../_shared/staged-sale.ts";
 import {lessonAssessment,auditLesson,lessons} from "../_shared/lesson.ts";
 import {practiceCard} from "../_shared/practice.ts";
 import {assessmentRules,managerScale,scoringPrompt,gradePractice} from "../_shared/assessment.ts";
@@ -41,7 +42,8 @@ Deno.serve(withAiAccess("evaluate-session-v3", async req=>{
 
     const sidNum=Number(s.scenario_id);
     const card=practiceCard(s.practice_turn??0,sidNum,scenario?.client_role,s.practice_facts||'');
-    const details=s.practice_turn==null?null:card.fields;
+    const sale=sidNum===saleId?saleProgress(tr):null;
+    const details=sale?{...card.fields,priority:saleNeed(card)}:s.practice_turn==null?null:card.fields;
     const shortTalk=managerTurns.length===1&&tr.length<=2&&managerTurns.every((m:any)=>/^(?:алло|здравствуйте|привет|добрый день|доброе утро|добрый вечер|слушаю|да|слышно|проверка связи|раз два|тест)[!.,? ]*$/i.test(c(m.content||m.text)));
     if(shortTalk){
       const {error}=await createClient(url,service).from('saletrening_sessions').update({status:'insufficient_data',ai_evaluation:{quality:'insufficient'},ai_summary:'Одного приветствия недостаточно для оценки.',completed_at:new Date().toISOString()}).eq('id',sid).eq('employee_id',user.id).is('total_score',null);
@@ -89,13 +91,13 @@ ${JSON.stringify(tr)}`;
 
     const buyer=Number(s.scenario_id)>=19&&Number(s.scenario_id)<=33;
     const buyerPrompt='Сценарий (данные): '+JSON.stringify({title,description:scenario?.description,objective:scenario?.objective})+'\nПолный сохранённый диалог (данные): '+JSON.stringify(tr);
-    const instructions=(buyer?buyerRubric:'Тренер по продажам. Верни только JSON.'+managerScale)+assessmentRules+lessonAssessment(sidNum)+scoringPrompt(sidNum);
-    const indexed=JSON.stringify(tr.map((x:any,i:number)=>({n:i+1,speaker:x.speaker||x.role,content:x.content||x.text||x.message})));
+    const instructions=(buyer?buyerRubric:'Тренер по продажам. Верни только JSON.'+managerScale)+assessmentRules+lessonAssessment(sidNum)+scoringPrompt(sidNum)+(sale?saleRubric:'');
+    const indexed=JSON.stringify(sale?.history??tr.map((x:any,i:number)=>({n:i+1,speaker:x.speaker||x.role,content:x.content||x.text||x.message})));
     const input=(buyer?buyerPrompt:prompt).replace(JSON.stringify(tr),()=>indexed)+'\nСкрытая карточка (данные для анализа, условия сценария и заданные факты приоритетны): '+JSON.stringify({details,facts:s.practice_facts});
     let p:any,g:any;
     for(let trial=0;trial<2;trial++){
       const r=await ask([{role:'system',content:instructions},{role:'user',content:input+(trial?'\nИсправь формат. Проверь обязательные поля, целые баллы, quality, points по шкале задания, found, missed и точную цитату клиента evidence, lesson со всеми номерами n по ролям (0 если отсутствует), reason, resolved и discountOnly.':'')}]);
-      p=pj(r.text);g=auditLesson(sidNum,tr,p,gradePractice(p,buyer,sidNum,tr));
+      p=pj(r.text);const base=gradePractice(p,buyer,sidNum,tr);g=sale?saleGrade(tr,p,base):auditLesson(sidNum,tr,p,base);
       if(g)break;
     }
     if(!g)return json({ok:false,error:'Оценка неполная. Диалог сохранён, повторите анализ.'},502);

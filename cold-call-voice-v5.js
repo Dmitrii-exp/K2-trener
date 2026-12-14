@@ -170,7 +170,7 @@
     const micIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="12" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
     const phoneIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4c1-1 2-1 3 0l2 3c.5 1 .3 2-.5 2.7l-1.4 1.1c1.1 2.2 2.9 4 5.1 5.1l1.1-1.4c.7-.8 1.7-1 2.7-.5l3 2c1 .7 1 2 .2 2.9l-1.4 1.4c-1.2 1.2-3 1.5-4.6.9C9.7 18.8 5.2 14.3 2.8 7.8 2.2 6.2 2.5 4.4 3.7 3.2z" fill="currentColor"/></svg>';
     const speakerIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10H4z" fill="currentColor"/><path d="M16 9c1.5 1.5 1.5 4.5 0 6M18.5 6.5c3 3 3 8 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
-    p.innerHTML=`<div class="st-cold-page"><div class="st-cold-head"><div><h2>Холодный звонок</h2><div class="st-cold-sub">Живой разговор с ${buyer?"ИИ-продавцом":"AI-клиентом"} · ${esc(difficulty)}</div></div><button id="st-cold-back" class="st-cold-back">← Назад</button></div><div class="st-cold-card"><div class="st-cold-top"><div class="st-cold-contact"><div class="st-cold-avatar">👤</div><div class="st-cold-name">${buyer?"Оптовый продавец шин":"Потенциальный клиент"}</div><div class="st-cold-meta">${buyer?"ИИ-продавец":"AI-клиент"} · ${esc(difficulty)}</div><div class="st-cold-time" id="st-cold-time">00:00</div></div><div class="st-cold-live"><div class="st-cold-live-label">Статус</div><div id="st-cold-live" class="st-cold-live-text">Соединение установлено. Вы говорите первым.</div></div><div class="st-cold-main"><div id="st-cold-transcript" class="st-cold-transcript">${(state.messages||[]).map(m=>bubble(m.speaker,m.content)).join("")||'<div class="st-cold-empty">Вы говорите первым.<br>Начните разговор.</div>'}</div><div class="st-cold-compose"><textarea id="st-cold-input" rows="1" placeholder="Ответить текстом…"></textarea><button id="st-cold-send" class="st-cold-send" title="Отправить" aria-label="Отправить">↑</button></div></div><div class="st-cold-controls"><div class="st-cold-control-wrap"><button id="st-cold-mic" class="st-cold-mic" aria-label="Микрофон">${micIcon}</button><span>Микрофон</span></div><div class="st-cold-control-wrap"><button id="st-cold-end" class="st-cold-end" aria-label="Завершить звонок">${phoneIcon}</button><span>Завершить</span></div><div class="st-cold-control-wrap"><button type="button" class="st-cold-round" aria-label="Динамик">${speakerIcon}</button><span>Динамик</span></div></div><div class="st-cold-hint">${coldCall?.advanced?"Продвинутый звонок активен":"Разговор сохраняется автоматически"}</div><div class="st-cold-home"></div></div></div></div>`;
+    p.innerHTML=`<div class="st-cold-page"><div class="st-cold-head"><div><h2>Холодный звонок</h2><div class="st-cold-sub">Живой разговор с ${buyer?"ИИ-продавцом":"AI-клиентом"} · ${esc(difficulty)}</div></div><button id="st-cold-back" class="st-cold-back">← Назад</button></div><div class="st-cold-card"><div class="st-cold-top"><div class="st-cold-contact"><div class="st-cold-avatar">👤</div><div class="st-cold-name" id="st-contact">${Number(scenario.id)===48?stageLabel(state.session.liveStage):buyer?"Оптовый продавец шин":"Потенциальный клиент"}</div><div class="st-cold-meta">${buyer?"ИИ-продавец":"AI-клиент"} · ${esc(difficulty)}</div><div class="st-cold-time" id="st-cold-time">00:00</div></div><div class="st-cold-live"><div class="st-cold-live-label">Статус</div><div id="st-cold-live" class="st-cold-live-text">Соединение установлено. Вы говорите первым.</div></div><div class="st-cold-main"><div id="st-cold-transcript" class="st-cold-transcript">${(state.messages||[]).map(m=>bubble(m.speaker,m.content)).join("")||'<div class="st-cold-empty">Вы говорите первым.<br>Начните разговор.</div>'}</div><div class="st-cold-compose"><textarea id="st-cold-input" rows="1" placeholder="Ответить текстом…"></textarea><button id="st-cold-send" class="st-cold-send" title="Отправить" aria-label="Отправить">↑</button></div></div><div class="st-cold-controls"><div class="st-cold-control-wrap"><button id="st-cold-mic" class="st-cold-mic" aria-label="Микрофон">${micIcon}</button><span>Микрофон</span></div><div class="st-cold-control-wrap"><button id="st-cold-end" class="st-cold-end" aria-label="Завершить звонок">${phoneIcon}</button><span>Завершить</span></div><div class="st-cold-control-wrap"><button type="button" class="st-cold-round" aria-label="Динамик">${speakerIcon}</button><span>Динамик</span></div></div><div class="st-cold-hint">${coldCall?.advanced?"Продвинутый звонок активен":"Разговор сохраняется автоматически"}</div><div class="st-cold-home"></div></div></div></div>`;
     $('st-cold-back').onclick=()=>{if(!processing){cleanup();state.session=null;state.messages=[];state.view='coldcall';window.render()}};
     $('st-cold-end').onclick=finish;$('st-cold-mic').onclick=()=>{if(coldCall?.advanced){if(!livePc)startAdvancedLiveConversation()}else if(!continuousMode)startContinuousConversation()};$('st-cold-send').onclick=typedTurn;$('st-cold-input').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();typedTurn()}};updateUI();scrollTranscript();
   }
@@ -194,6 +194,28 @@
     return /(?:^|[.!?…,]\s*)сейчас (?:соединяю|соединю|переключаю|перевожу) вас с закупщиком[.!…\s]*$/iu.test(String(text).trim());
   }
 
+  function stageLabel(stage){
+    return stage==='finance'?'3/3 · Финансовый директор':stage==='procurement'?'2/3 · Закупщик':'1/3 · Механик';
+  }
+
+  function nextContact(current){
+    if(!current)return '';
+    const last=state.messages.at(-1);
+    if(last?.speaker!=='client')return '';
+    const text=last.content.trim();
+    if(current.liveStage==='first')return isTransfer(text)&&state.messages.some(m=>m.speaker==='manager')?'procurement':'';
+    if(Number(current.scenario?.id)!==48)return '';
+    let count=0,asked=false;
+    for(const m of state.messages.slice(current.transfer?.offset||0)){
+      if(m.speaker==='manager')asked=true;
+      else if(asked){count++;asked=false}
+    }
+    if(count<2)return '';
+    if(current.liveStage==='mechanic'&&/(?:^|[.!…,;:—]\s*)сейчас (?:соединяю|соединю|переключаю|перевожу) вас с закупщиком[.!…\s]*$/iu.test(text))return 'procurement';
+    if(current.liveStage==='procurement'&&/(?:^|[.!…,;:—]\s*)сейчас (?:соединяю|соединю|переключаю|перевожу) вас с финансовым директором[.!…\s]*$/iu.test(text))return 'finance';
+    return '';
+  }
+
   function ringTransfer(){
     try{
       if(!audioCtx||audioCtx.state!=='running')return;
@@ -209,11 +231,11 @@
     }catch{}
   }
 
-  async function switchToProcurement(session){
-    if(!callOpen||!livePc||processing||session!==state.session||session.transfer||session.liveStage!=='first')return;
+  async function switchContact(session,target){
+    if(!callOpen||!livePc||processing||session!==state.session||!target||target===session.liveStage)return;
     processing=true;
-    session.transfer={firstVoice:session.resolvedLiveVoice,offset:state.messages.length};
-    setStatus('Переводим звонок в отдел закупок…');
+    session.transfer={target,firstVoice:session.transfer?.firstVoice||session.resolvedLiveVoice,offset:state.messages.length};
+    setStatus(target==='finance'?'Переводим звонок финансовому директору…':'Переводим звонок в отдел закупок…');
     liveDc.onmessage=null;
     livePc.onconnectionstatechange=null;
     try{liveClientRecorder?.stop()}catch{}
@@ -233,7 +255,7 @@
     try{
       if(!navigator.mediaDevices?.getUserMedia)throw new Error('Браузер не поддерживает микрофон');
       pc=new RTCPeerConnection(); livePc=pc;
-      if([4,34].includes(Number(active.scenario?.id)) && !transfer){
+      if([4,34,48].includes(Number(active.scenario?.id)) && !transfer){
         try{const Ctx=window.AudioContext||window.webkitAudioContext;if(Ctx){audioCtx=audioCtx||new Ctx();audioCtx.resume().catch(()=>{})}}catch{}
       }
       const dc=pc.createDataChannel('oai-events'); liveDc=dc;
@@ -274,7 +296,7 @@
         await save();
         if(!callOpen||pc!==livePc)return;
       }
-      const answerResp=await fetch(PROJECT+'/gpt-live-session',{method:'POST',headers:await authHeaders(true),body:JSON.stringify({session_id:active.id,sdp:offer.sdp,session:{supports_transfer:true,transfer:!!transfer,voice:transfer?.firstVoice||active.resolvedLiveVoice||(LIVE_VOICES.includes(coldCall?.liveVoice)?coldCall.liveVoice:LIVE_VOICE),client_context:clientContext,input:history}}),cache:'no-store'});
+      const answerResp=await fetch(PROJECT+'/gpt-live-session',{method:'POST',headers:await authHeaders(true),body:JSON.stringify({session_id:active.id,sdp:offer.sdp,session:{supports_staged_sale:true,target_stage:transfer?.target,supports_transfer:true,transfer:!!transfer,voice:transfer?.firstVoice||active.resolvedLiveVoice||(LIVE_VOICES.includes(coldCall?.liveVoice)?coldCall.liveVoice:LIVE_VOICE),client_context:clientContext,input:history}}),cache:'no-store'});
       const raw=await answerResp.text(); let j={}; try{j=raw?JSON.parse(raw):{}}catch{}
       if(!callOpen||pc!==livePc)return;
       if(!answerResp.ok||!j.ok){
@@ -282,21 +304,22 @@
         throw new Error(j.error+(detail?': '+detail:'')||raw||('голосового помощника HTTP '+answerResp.status));
       }
       if(!j.transport?.sdp)throw new Error('голосового помощника не вернул SDP answer');
-      if(transfer && j.stage!=='procurement')throw Error('Перевод не подтверждён');
+      if(transfer && j.stage!==transfer.target)throw Error('Перевод не подтверждён');
       active.liveStage=j.stage;
+      if(Number(scenario.id)===48 && $('st-contact'))$('st-contact').textContent=stageLabel(j.stage);
       if(state.session && LIVE_VOICES.includes(j.voice)) state.session.resolvedLiveVoice=j.voice;
       if(j.persona?.id&&state.session){state.session.clientPersonaId=j.persona.id;rememberPersona(j.persona.id);}
       liveSessionId=j.session?.id||null;
-      dc.onopen=()=>{if(pc!==livePc)return;setStatus(transfer?'На линии закупщик. Поздоровайтесь.':'Продвинутый звонок подключён. Вы говорите первым.');updateUI()};
+      dc.onopen=()=>{if(pc!==livePc)return;setStatus(transfer?.target==='finance'?'На линии финансовый директор. Продолжайте разговор.':transfer?'На линии закупщик. Поздоровайтесь.':'Продвинутый звонок подключён. Вы говорите первым.');updateUI()};
       pc.onconnectionstatechange=()=>{const s=pc.connectionState;if(s==='failed'||s==='disconnected'){setStatus('Соединение продвинутого звонка прервано.');if(typeof toast==='function')toast('голосового помощника: соединение прервано')}};
-      setStatus(transfer?'Соединяем с закупщиком…':'Подключаю продвинутый звонок…'); updateUI();
+      setStatus(transfer?.target==='finance'?'Соединяем с финансовым директором…':transfer?'Соединяем с закупщиком…':'Подключаю продвинутый звонок…'); updateUI();
       await pc.setRemoteDescription({type:'answer',sdp:j.transport.sdp});
     }catch(e){
       if(!callOpen||active!==state.session||(pc&&pc!==livePc))return;
       console.error('[SaleTrening] голосового помощника start',e);
       try{stream?.getTracks().forEach(t=>t.stop())}catch{} stream=null;
       try{liveDc?.close()}catch{} try{livePc?.close()}catch{} liveDc=null;livePc=null;liveAudio=null;
-      updateUI();setStatus((transfer?'Нажмите микрофон для повторного соединения с закупщиком. ':'Ошибка продвинутого звонка: ')+e.message); if(typeof toast==='function')toast('голосового помощника: '+e.message);
+      updateUI();setStatus((transfer?'Нажмите микрофон для повторного соединения. ':'Ошибка продвинутого звонка: ')+e.message); if(typeof toast==='function')toast('голосового помощника: '+e.message);
     }
   }
 
@@ -335,11 +358,11 @@
       liveOutputBuffers.delete(key);liveOutputTimers.delete(key);
       if(!final)return;
       const current=state.session;
-      if(current?.liveStage==='first' && liveInputBuffers.size)flushLiveTranscriptBuffers();
+      if((current?.liveStage==='first'||Number(current?.scenario?.id)===48) && liveInputBuffers.size)flushLiveTranscriptBuffers();
       addMessage('client',final);
-      if(current?.liveStage==='first' && isTransfer(state.messages.at(-1)?.content)
-          && state.messages.some(m=>m.speaker==='manager')){
-        await switchToProcurement(current);
+      const target=nextContact(current);
+      if(target){
+        await switchContact(current,target);
       }else{
         try{await save()}catch(e){console.warn('[SaleTrening] save client',e)}
       }
@@ -349,7 +372,7 @@
   function handleLiveEvent(raw){
     let e;try{e=typeof raw==='string'?JSON.parse(raw):raw}catch{return}
     const type=String(e?.type||'');
-    if(type==='session.started'||type==='session.updated'){setStatus(state.session?.transfer?'На линии закупщик. Поздоровайтесь.':'Продвинутый звонок активен. Говорите.');return}
+    if(type==='session.started'||type==='session.updated'){setStatus(state.session?.liveStage==='finance'?'На линии финансовый директор. Продолжайте разговор.':state.session?.transfer?'На линии закупщик. Поздоровайтесь.':'Продвинутый звонок активен. Говорите.');return}
     if(type==='session.input_transcript.delta'||type==='conversation.item.input_audio_transcription.delta'||type==='input_transcript.delta'){
       const id=e.item_id||e.segment_id||'input';
       liveInputBuffers.set(id,(liveInputBuffers.get(id)||'')+String(e.delta||e.text||''));
@@ -422,7 +445,7 @@
       return;
     }
     const stage=state.session?.liveStage;
-    if(speaker==='client' && (stage==='first'||stage==='procurement')){
+    if(speaker==='client' && ['first','mechanic','procurement','finance'].includes(stage)){
       state.messages.push({speaker,content:value,contact:stage});
     }else state.messages.push({speaker,content:value});
   }

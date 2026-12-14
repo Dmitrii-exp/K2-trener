@@ -5,7 +5,7 @@ import {lessons} from '../supabase/functions/_shared/lesson.ts';
 import {dealForTurn,actOnLab} from '../supabase/functions/_shared/negotiation-lab.ts';
 const previews=JSON.parse(fs.readFileSync('manager-history.js','utf8').match(/window\.practiceScales=(.*);/)[1]);
 assert.deepEqual(Object.keys(scenarioScales),Object.keys({...lessons,9:true,19:true}));
-assert.equal(new Set(Object.values(scenarioScales).map(JSON.stringify.bind(JSON))).size,45);
+assert.equal(new Set(Object.values(scenarioScales).map(JSON.stringify.bind(JSON))).size,46);
 for(const [key,scale] of Object.entries(scenarioScales)){
  const id=Number(key),buyer=id>=19&&id<=33;
  assert.equal(scale.length,5);
@@ -33,7 +33,7 @@ for(const role of ['manager','buyer']){
  assert.equal((await check('finish',true,[1,2,3])).result.score,6);
  assert.equal((await check('advance',true,[1,2,3])).score,6);
 }
-console.log('PASS 45 scales, catalog, bounds, individual weights, retries and early finish');
+console.log('PASS 46 scales, catalog, bounds, individual weights, retries and early finish');
 const html=fs.readFileSync('index.html','utf8');
 assert.doesNotMatch(html,/tokens truncated|Warning: truncated output/);
 assert.match(html,/window\.practiceScales/);
