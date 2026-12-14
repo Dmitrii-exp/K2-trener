@@ -79,9 +79,10 @@ Deno.serve(withAiAccess("gpt-live-session", async (req: Request) => {
     const catalogContext = supplier
       ? buildProductContext(clientContext, behavior.persona.id, 'seller')
       : buildBuyerTireContext(clientContext, behavior.persona.id);
-    const voice = sale ? (stage==='mechanic'?liveVoice(card,session.voice)
-      :stage==='procurement'?(session.voice==='meridian'?'ripple':'meridian')
-      :(session.voice==='alexander'?'vesper':'alexander')) : second ? (session.voice==='alexander'?'meridian':'alexander') : liveVoice(card,session.voice);
+    const requested=liveVoice(card,session.voice);
+    const voice = sale
+      ? stage==='finance'?'ivan':stage==='procurement'?'yulia':['ivan','yulia'].includes(requested)?'stone':requested
+      : second ? 'yulia' : requested;
     const roleRules=second?procurementRules:lessonPrompt(sid,card.i)+(stage==='first'&&session.supports_transfer===true?handoffRules:'');
     const instructions=sale
       ? salePrompt(sale,card,saved.practice_facts||'',clientContext.difficulty,clientContext.character)+voiceStyle(voice)
@@ -108,10 +109,10 @@ Deno.serve(withAiAccess("gpt-live-session", async (req: Request) => {
     });
     let {response:r,model} = await createLiveSession(send);
     let resolved=voice;
-    if((second||sale?.stage==='finance') && voice==='alexander' && [400,403,404].includes(r.status)){
+    if((voice==='ivan'||voice==='yulia') && [400,403,404].includes(r.status)){
       const error=(await r.clone().json().catch(()=>null))?.error;
       if(/voice/i.test([error?.param,error?.code,error?.message].join(' '))){
-        resolved=sale?(session.voice==='vesper'?'stone':'vesper'):(session.voice==='meridian'?'vesper':'meridian');
+        resolved=voice==='yulia'?(session.voice==='gleam'?'willow':'gleam'):(session.voice==='vesper'?'stone':'vesper');
         payload.session.audio.output.voice=resolved;
         r=await send(model);
       }

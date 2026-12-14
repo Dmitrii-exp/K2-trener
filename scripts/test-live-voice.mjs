@@ -11,8 +11,8 @@ for(let id=1;id<=45;id++) for(let i=0;i<12;i++){
   assert.equal(liveVoice(practiceCard(i,id),v),v);
   assert.notEqual(v,'alexander');
   assert.equal(liveVoice(card,'voice_untrusted'),v);
-  assert.equal(providerVoice(v),v);
-  for(const manual of ['alexander','meridian','stone','ripple','vesper','cinder','beacon','willow','quartz','gleam','delta'])
+  if(!['yulia','ivan'].includes(v))assert.equal(providerVoice(v),v);
+  for(const manual of ['ivan','yulia','meridian','stone','ripple','vesper','cinder','beacon','willow','quartz','gleam','delta'])
     assert.equal(liveVoice(card,manual),manual);
 }
 assert.deepEqual(providerVoice('alexander'),{id:'voice_6b1efcd0cea08191ab2c5cbb04a016cf'});
@@ -29,3 +29,11 @@ for(const [status,code,retry] of [[200,'',false],[404,'model_not_found',true],[4
  assert.equal(result.response.status,retry?200:status);
 }
 console.log('PASS live voice roles, manual overrides, reconnect and model fallback');
+
+assert.equal(liveVoice(practiceCard(0,1,'Закупщик'),'auto'),'yulia');
+assert.equal(liveVoice(practiceCard(0,1,'Финансовый директор'),'auto'),'ivan');
+assert.equal(liveVoice(practiceCard(0,1),'alexander'),'ivan');
+assert.deepEqual(providerVoice('ivan'),providerVoice('alexander'));
+assert.deepEqual(providerVoice('yulia'),{id:'voice_6b1fa895577081919d56665d525c9834'});
+assert.match(voiceStyle('yulia'),/женском/);
+assert.match(voiceStyle('ivan'),/Иван Васильевич/);

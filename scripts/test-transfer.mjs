@@ -67,7 +67,7 @@ for(const mode of ["fallback","normal","hangup","retry"]){
  assert.equal(pcs.length,mode==='retry'?3:2);assert(pcs[0].closed);assert.equal(requests[0].audio.output.voice,'gleam');
  assert.match(requests[0].instructions,/Сейчас соединяю/);
  assert.equal(state.session.liveStage,'procurement');assert.equal(context.window.clock(),42);
- assert.equal(state.session.resolvedLiveVoice,failVoice?'meridian':'alexander');
+ assert.equal(state.session.resolvedLiveVoice,failVoice?'willow':'yulia');
  assert.deepEqual(requests.at(-1).input,[]);assert.match(requests.at(-1).instructions,/другой сотрудник/);
  assert(!requests.at(-1).instructions.includes(manager.content));
  emit('output','Отдел закупок.');await wait();assert.equal(state.messages.length,5);
@@ -110,7 +110,10 @@ console.log('PASS browser + handler, both scenarios, refusals, transcript, voice
  assert.equal(pcs.length,2);
  await pair('Подтверждаю 336 000 за 12 шин.','Сейчас соединяю вас с финансовым директором.');
  assert.equal(pcs.length,3);assert.equal(state.session.liveStage,'finance');
- assert.equal(requests[0].audio.output.voice,'stone');assert.equal(requests[1].audio.output.voice,'meridian');assert(requests[2].audio.output.voice.id);
+ assert.equal(requests[0].audio.output.voice,'stone');assert.equal(requests[1].audio.output.voice.id,'voice_6b1fa895577081919d56665d525c9834');
+ assert.equal(requests[2].audio.output.voice.id,'voice_6b1efcd0cea08191ab2c5cbb04a016cf');
+ assert.match(requests[1].instructions,/Тебя зовут Юлия/);
+ assert.match(requests[2].instructions,/Тебя зовут Иван Васильевич/);
  for(const item of ['индексом 164','модель X','Модель Y','28 000','30 000','НДС включён','7 дней','Майкоп','20 декабря','336 000','Механик','Закупщик'])assert.ok(requests[2].instructions.includes(item),item);
  await pair('Добрый день.','Прошу скидку 5% и отсрочку 30 дней.');
  await pair('При 7 днях сохраняем цену и доставку к 20 декабря, при предоплате даю 1%.','Согласен на исходные условия, присылайте счёт.');

@@ -8,7 +8,7 @@
   let audio = null, audioCtx = null, recording = false, processing = false, callOpen = false, continuousMode = false;
   // голосового помощника voices documented by OpenAI. Gender labels are explicit in the UI;
   // keep the technical API names here so the selected voice is passed unchanged.
-  const LIVE_VOICES = ['alexander','meridian','stone','ripple','vesper','cinder','beacon','willow','quartz','gleam','delta'];
+  const LIVE_VOICES = ['ivan','yulia','meridian','stone','ripple','vesper','cinder','beacon','willow','quartz','gleam','delta'];
   const LIVE_VOICE = 'auto';
   let livePc = null, liveDc = null, liveAudio = null, liveSessionId = null;
   let launching = false;
@@ -195,7 +195,7 @@
   }
 
   function stageLabel(stage){
-    return stage==='finance'?'3/3 · Финансовый директор':stage==='procurement'?'2/3 · Закупщик':'1/3 · Механик';
+    return stage==='finance'?'3/3 · Иван Васильевич, финансовый директор':stage==='procurement'?'2/3 · Юлия, закупщик':'1/3 · Механик';
   }
 
   function nextContact(current){
